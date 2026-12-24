@@ -40,6 +40,8 @@ export function ExerciseSelector({ value, exerciseId=null, onCommit, language=ge
   const recentKeys = new Set(showRecent ? recent.map(({ set }) => exerciseIdentityKey(set)) : []);
   const customs = category ? [] : searchCustomExercises(history.customs,query)
     .filter(name => !recentKeys.has(exerciseIdentityKey({ exercise: name, exercise_id: null }))).slice(0,20);
+  // Typing a standard name under "Other exercise" offers the standard one first, so its sets count.
+  const typedStandard = custom && query.trim() ? resolveExercise(query) : null;
   const knownCustom = customs.some(name => normalizeExerciseText(name) === normalizeExerciseText(query));
 
   const close = () => {
@@ -123,7 +125,7 @@ export function ExerciseSelector({ value, exerciseId=null, onCommit, language=ge
           <input ref={search} aria-label={t(custom ? 'Enter exercise name' : 'Search exercises...')} value={query} onChange={e => { setQuery(e.target.value); if (list.current) list.current.scrollTop = 0; }}
             placeholder={t(custom ? 'Enter exercise name' : 'Search exercises...')} className="h-12 min-w-0 w-full bg-transparent text-base outline-none"
             onKeyDown={e => { if (e.key==='ArrowDown') navigate(e); if(e.key==='Enter') {e.preventDefault();const found=resolveExercise(query);
-              if(custom && query.trim())commit({exercise:query.trim(),exercise_id:null});
+              if(custom && query.trim() && !found?.active)commit({exercise:query.trim(),exercise_id:null});
               else if(found?.active)commit({exercise:found.name_en,exercise_id:found.id});
             } }} />
         </label>
@@ -131,7 +133,7 @@ export function ExerciseSelector({ value, exerciseId=null, onCommit, language=ge
         <button type="button" className="exercise-picker-keyboard-close icon-button" aria-label={t('Close')} onPointerDown={event => event.preventDefault()} onClick={close}><X size={20} /></button>
       </div>
       <div ref={list} role="group" aria-label={t('Exercise suggestions')} onKeyDown={navigate} onPointerDown={event => { if (event.target.closest('[data-exercise-option]')) event.preventDefault(); }} onMouseDown={event => { if (event.target.closest('[data-exercise-option]')) event.preventDefault(); }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {custom ? <button type="button" data-exercise-option disabled={!query.trim()} onClick={() => commit({exercise:query.trim(),exercise_id:null})} className="min-h-16 w-full px-4 text-left font-medium disabled:text-zinc-500">{t('Use custom exercise')}</button>
+        {custom ? <>{typedStandard?.active ? row(typedStandard) : null}<button type="button" data-exercise-option disabled={!query.trim()} onClick={() => commit({exercise:query.trim(),exercise_id:null})} className="min-h-16 w-full px-4 text-left font-medium disabled:text-zinc-500">{t('Use custom exercise')}</button></>
           : <>{showRecent ? <><div role="group" aria-label={t('Recent')}><h3 className="px-4 pb-1 pt-4 text-xs text-zinc-400">{t('Recent')}</h3>{recent.map(({ set, exercise }) => exercise ? row(exercise) : customRow(set.exercise))}</div></> : null}
             {customs.length ? <div role="group" aria-label={t('Your exercises')}><h3 className="px-4 pb-1 pt-4 text-xs text-zinc-400">{t('Your exercises')}</h3>{customs.map(customRow)}</div> : null}
             {(showRecent || customs.length) && matches.length ? <h3 className="px-4 pb-1 pt-5 text-xs text-zinc-400">{t('All exercises')}</h3> : null}

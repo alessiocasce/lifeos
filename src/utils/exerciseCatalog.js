@@ -15,7 +15,11 @@ const matchesWords = (text, words) => { const haystack = normalizeExerciseText(t
 const wordsOf = query => normalizeExerciseText(query).split(' ').filter(Boolean);
 export function searchExercises(query='', category='', limit=30) {
   const words=wordsOf(query);
-  return catalog.filter(e => e.active && (!category || e.category===category) && matchesWords([e.name_en,e.name_it,...e.aliases].join(' '),words)).slice(0,limit);
+  const found=catalog.filter(e => e.active && (!category || e.category===category) && matchesWords([e.name_en,e.name_it,...e.aliases].join(' '),words));
+  // A complete name comes first: "deadlift" must not start with Romanian Deadlift.
+  const exact=words.length ? found.indexOf(resolveExercise(query)) : -1;
+  if (exact>0) found.unshift(...found.splice(exact,1));
+  return found.slice(0,limit);
 }
 export function searchCustomExercises(names=[], query='') {
   const words=wordsOf(query);

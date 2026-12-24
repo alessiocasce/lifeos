@@ -633,3 +633,13 @@ not exist before the first migration, so templates fail to load in the wrong ord
    234 and 118, and that `adjust_workout_web_rest` is executable by `authenticated` only.
 3. Deploy the code and run the Training checklist in `QA_WORKOUT.md`.
 4. Rollback: redeploy the previous code. The columns, function and catalog rows can stay.
+
+## Typed Exercise Names (2026-12-24)
+
+1. Take a scoped backup outside Git of `workouts`, `workout_sets` and `workout_template_exercises`.
+2. Apply only `supabase/migrations/20261224200000_exercise_typed_names.sql`, in one transaction, before the frontend.
+   It needs `20261224101000`. It stops without changing anything if it finds a conflict. Do not rerun `schema.sql`.
+3. Verify the catalog count is 238 with 125 active, the number of sets and Community workouts is unchanged, and the only
+   sets left without `exercise_id` are names nobody has confirmed yet.
+4. Deploy the code. Search "deadlift" and "incline pistol pulley": the standard exercise must be first.
+5. Rollback: redeploy the previous code. Restore names from the backup only if a conversion was wrong.

@@ -3,6 +3,13 @@
 Newest-first release and handoff log moved verbatim from `PROJECT_CONTEXT.md`.
 The current architecture and module reference stays in `PROJECT_CONTEXT.md`.
 
+## Hand-typed exercises become standard (2026-12-24)
+
+13 typed names are converted for every member, in logged sets, templates and workout snapshots. The catalog gains 4
+exercises and reactivates 3. Search puts an exact name first; "Other exercise" offers a matching standard one.
+Rules and status: `docs/EXERCISE_CATALOG_REVISION.md`.
+Migration `20261224200000_exercise_typed_names.sql` was applied to production on 2026-12-24.
+
 ## Members' Progress in Community (2026-12-24)
 
 A member profile now has Workouts and Progress under the photo. Progress is the same page

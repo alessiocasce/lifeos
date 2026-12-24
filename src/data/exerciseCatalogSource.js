@@ -254,6 +254,16 @@ export const curatedAliases = {
   pull_up: ['Pull Ups'],
   one_arm_lat_pulldown: ['Single Hand Pulldown'],
   one_arm_cable_row: ['Pulley Singolo'],
+  // Names members typed by hand, confirmed by the owner on 2026-12-24.
+  machine_hip_adduction: ['Adductor'],
+  seated_leg_curl: ['Leg curl seduto'],
+  pulley_grip_lat_machine: ['Lat machine grip pulley'],
+  single_leg_press: ['Leg press monogamba'],
+  farmers_carry: ['Fireman Carry'],
+  chest_dip: ['Dips'],
+  cable_reverse_curl: ['Reverse curl cable'],
+  cable_partial_pullover: ['Partial Pull over'],
+  kneeling_one_arm_incline_pulldown: ['Incline Pistol Pulley'],
   cable_rope_pushdown: ['Rope Pushdown'],
   // Ambiguous legacy shorthand is deliberately represented as multiple matches.
   barbell_overhead_press: ['Military Press'],

@@ -63,3 +63,26 @@ test('boxing requires no external load and removed recent identities remain read
   await expect(page.getByText('Keep authored note',{exact:true})).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a typed standard name offers the standard exercise first and keeps your own possible',async({page})=>{
+  await page.goto('/workout');
+  const dialog=page.getByRole('dialog',{name:'Choose exercise',exact:true});
+  const options=dialog.locator('.training-picker-catalog [data-exercise-option]');
+  await searchExercise(page,'deadlift');
+  await expect(options.first()).toHaveAccessibleName('Conventional Barbell Deadlift');
+  await searchExercise(page,'incline pistol pulley');
+  await expect(options.first()).toHaveAccessibleName('Kneeling One-Arm Incline Pulldown');
+  await dialog.getByRole('textbox').blur(); // The footer hides while typing on a phone.
+  await dialog.getByRole('button',{name:'Other exercise',exact:true}).click();
+  await dialog.getByRole('textbox').fill('Dips');
+  await expect(options.first()).toHaveAccessibleName('Chest Dip');
+  await expect(dialog.getByRole('button',{name:'Use custom exercise',exact:true})).toBeVisible();
+  await dialog.getByRole('textbox').press('Enter');
+  await expect(page.getByRole('button',{name:'Exercise',exact:true})).toContainText('Chest Dip');
+  await searchExercise(page,'');
+  await dialog.getByRole('textbox').blur(); // The footer hides while typing on a phone.
+  await dialog.getByRole('button',{name:'Other exercise',exact:true}).click();
+  await dialog.getByRole('textbox').fill('Dips');
+  await dialog.getByRole('button',{name:'Use custom exercise',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Exercise',exact:true})).toContainText('Dips');
+});

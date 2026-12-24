@@ -1,16 +1,16 @@
 // Approved picker revision. Slugs are immutable historical identities.
 export const activeExerciseSlugs = {
-  chest: `barbell_flat_bench_press dumbbell_flat_bench_press smith_flat_bench_press machine_chest_press barbell_incline_bench_press dumbbell_incline_bench_press smith_incline_bench_press machine_incline_chest_press dumbbell_flat_fly dumbbell_incline_fly dumbbell_decline_fly pec_deck cable_standing_fly cable_low_to_high_fly cable_flat_bench_fly push_up incline_push_up chest_dip assisted_chest_dip incline_bench_cable_flies`.split(' '),
-  back: `barbell_bent_over_row dumbbell_bent_over_row dumbbell_chest_supported_row machine_chest_supported_row t_bar_row chest_supported_t_bar_row seated_cable_row one_arm_cable_row lat_pulldown pull_up chin_up assisted_pull_up back_extension row_machine pulley_grip_lat_machine`.split(' '),
+  chest: `barbell_flat_bench_press dumbbell_flat_bench_press smith_flat_bench_press machine_chest_press barbell_incline_bench_press dumbbell_incline_bench_press smith_incline_bench_press machine_incline_chest_press dumbbell_flat_fly dumbbell_incline_fly dumbbell_decline_fly pec_deck cable_standing_fly cable_low_to_high_fly cable_flat_bench_fly push_up incline_push_up chest_dip assisted_chest_dip incline_bench_cable_flies decline_push_up`.split(' '),
+  back: `barbell_bent_over_row dumbbell_bent_over_row dumbbell_chest_supported_row machine_chest_supported_row t_bar_row chest_supported_t_bar_row seated_cable_row one_arm_cable_row lat_pulldown pull_up chin_up assisted_pull_up back_extension row_machine pulley_grip_lat_machine cable_partial_pullover kneeling_one_arm_incline_pulldown`.split(' '),
   shoulders: `barbell_overhead_press seated_dumbbell_press machine_shoulder_press dumbbell_lateral_raise one_arm_cable_lateral_raise reverse_pec_deck cable_reverse_fly cable_face_pull barbell_upright_row barbell_shrug dumbbell_shrug`.split(' '),
-  biceps: `ez_bar_curl dumbbell_curl incline_dumbbell_curl hammer_curl ez_preacher_curl preacher_hammer_curl dumbbell_preacher_curl cable_curl cable_rope_hammer_curl spider_curl`.split(' '),
+  biceps: `ez_bar_curl dumbbell_curl incline_dumbbell_curl hammer_curl ez_preacher_curl preacher_hammer_curl dumbbell_preacher_curl cable_curl cable_rope_hammer_curl spider_curl cable_reverse_curl`.split(' '),
   triceps: `ez_skull_crusher dumbbell_skull_crusher one_arm_dumbbell_overhead_extension cable_rope_pushdown cable_bar_pushdown one_arm_cable_pushdown cable_rope_overhead_extension one_arm_cable_overhead_extension`.split(' '),
-  quadriceps: `barbell_back_squat smith_squat hack_squat leg_press_45 leg_extension dumbbell_bulgarian_split_squat dumbbell_walking_lunge bodyweight_squat`.split(' '),
+  quadriceps: `barbell_back_squat smith_squat hack_squat leg_press_45 leg_extension dumbbell_bulgarian_split_squat dumbbell_walking_lunge bodyweight_squat single_leg_press`.split(' '),
   hamstrings: `barbell_romanian_deadlift dumbbell_romanian_deadlift lying_leg_curl seated_leg_curl machine_romanian_deadlift`.split(' '),
   glutes: `barbell_hip_thrust smith_hip_thrust machine_hip_thrust bodyweight_glute_bridge cable_glute_kickback machine_glute_kickback machine_hip_abduction machine_hip_adduction cable_pull_through`.split(' '),
   calves: `calf_raises standing_calf_raise_machine seated_calf_raise_machine leg_press_calf_raise smith_calf_raise single_leg_dumbbell_calf_raise`.split(' '),
-  core: `crunch cable_crunch machine_crunch reverse_crunch bicycle_crunch decline_sit_up hanging_knee_raise hanging_leg_raise lying_leg_raise plank side_plank ab_wheel_rollout weighted_russian_twist`.split(' '),
-  full_body: `boxing_bag barbell_deadlift barbell_sumo_deadlift`.split(' '),
+  core: `crunch cable_crunch machine_crunch reverse_crunch bicycle_crunch decline_sit_up hanging_knee_raise hanging_leg_raise lying_leg_raise plank side_plank ab_wheel_rollout weighted_russian_twist russian_twist`.split(' '),
+  full_body: `boxing_bag barbell_deadlift barbell_sumo_deadlift farmers_carry`.split(' '),
   cardio: `treadmill_run incline_treadmill_walk outdoor_run stationary_bike outdoor_cycling elliptical rowing_ergometer stair_climber jump_rope swimming`.split(' '),
 };
 export const exerciseOverrides = {
@@ -34,10 +34,11 @@ export const exerciseOverrides = {
 };
 export const newExerciseRows = {
   chest: 'incline_bench_cable_flies|Incline Bench Cable Flies|Croci ai cavi su panca inclinata|cable',
-  back: 'row_machine|Row Machine|Rematore alla macchina|machine\npulley_grip_lat_machine|Pulley Grip Lat Machine|Lat Machine presa pulley|cable',
-  biceps: 'preacher_hammer_curl|Preacher Hammer Curl|Curl a martello alla panca Scott|dumbbell',
+  back: 'row_machine|Row Machine|Rematore alla macchina|machine\npulley_grip_lat_machine|Pulley Grip Lat Machine|Lat Machine presa pulley|cable\ncable_partial_pullover|Partial Cable Pullover|Pullover parziale al cavo|cable\nkneeling_one_arm_incline_pulldown|Kneeling One-Arm Incline Pulldown|Pulldown inclinato a un braccio in ginocchio|cable',
+  biceps: 'preacher_hammer_curl|Preacher Hammer Curl|Curl a martello alla panca Scott|dumbbell\ncable_reverse_curl|Cable Reverse Curl|Curl inverso al cavo|cable',
   hamstrings: 'machine_romanian_deadlift|Machine Romanian Deadlift|Stacco rumeno alla macchina|machine',
   calves: 'calf_raises|Calf Raises|Calf Raises|unspecified',
+  core: 'russian_twist|Russian Twist|Russian twist a corpo libero|bodyweight',
   full_body: 'boxing_bag|Boxing Bag|Sacco da boxe|boxing_bag',
   // Cardio sets record minutes, not repetitions (see src/utils/trainingMetrics.js).
   cardio: `treadmill_run|Treadmill Run|Corsa sul tapis roulant|machine

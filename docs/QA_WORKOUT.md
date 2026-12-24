@@ -212,7 +212,7 @@ and rest timers remain intact. See docs/COMMUNITY.md for production role QA.
 
 ## Catalog V2 / Modal Picker (2026-10-30)
 
-Verify 118 active entries, including the Glutes and Cardio filters added on
+Verify 125 active entries, including the Glutes and Cardio filters added on
 2026-12-24. Exercise opens a full-width mobile sheet or desktop dialog.
 Search both languages and old unambiguous names; rows use current locale and
 canonical IDs. Check Arrow/Enter/Escape, focus return, inner scrolling and Other.

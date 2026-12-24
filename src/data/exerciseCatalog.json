@@ -347,7 +347,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -363,7 +363,9 @@
     "is_unilateral": false,
     "leaderboard_eligible": false,
     "active": true,
-    "aliases": []
+    "aliases": [
+      "Dips"
+    ]
   },
   {
     "id": "a03ce3e0-ad2c-51d1-a106-94257af34ca1",
@@ -907,7 +909,43 @@
     "is_unilateral": false,
     "leaderboard_eligible": false,
     "active": true,
-    "aliases": []
+    "aliases": [
+      "Lat machine grip pulley"
+    ]
+  },
+  {
+    "id": "fd85d179-1436-5b6a-a0c5-7c32852e4756",
+    "slug": "cable_partial_pullover",
+    "name_en": "Partial Cable Pullover",
+    "name_it": "Pullover parziale al cavo",
+    "category": "back",
+    "primary_muscle_group": "back",
+    "equipment": "cable",
+    "load_type": "machine_display",
+    "uses_external_load": true,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": [
+      "Partial Pull over"
+    ]
+  },
+  {
+    "id": "3759cfcd-e8ee-537a-aea8-b348f8a5558a",
+    "slug": "kneeling_one_arm_incline_pulldown",
+    "name_en": "Kneeling One-Arm Incline Pulldown",
+    "name_it": "Pulldown inclinato a un braccio in ginocchio",
+    "category": "back",
+    "primary_muscle_group": "back",
+    "equipment": "cable",
+    "load_type": "machine_display",
+    "uses_external_load": true,
+    "is_unilateral": true,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": [
+      "Incline Pistol Pulley"
+    ]
   },
   {
     "id": "82a56e16-9d21-5844-a4ff-e0bf668522c7",
@@ -1588,6 +1626,23 @@
     "aliases": []
   },
   {
+    "id": "36de92da-f8ee-5379-a85a-55d40cb5cc38",
+    "slug": "cable_reverse_curl",
+    "name_en": "Cable Reverse Curl",
+    "name_it": "Curl inverso al cavo",
+    "category": "biceps",
+    "primary_muscle_group": "biceps",
+    "equipment": "cable",
+    "load_type": "machine_display",
+    "uses_external_load": true,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": [
+      "Reverse curl cable"
+    ]
+  },
+  {
     "id": "816290d8-e53e-5e0f-ab0a-c651dd9568e3",
     "slug": "close_grip_barbell_bench",
     "name_en": "Close-Grip Barbell Bench Press",
@@ -2007,8 +2062,10 @@
     "uses_external_load": true,
     "is_unilateral": true,
     "leaderboard_eligible": false,
-    "active": false,
-    "aliases": []
+    "active": true,
+    "aliases": [
+      "Leg press monogamba"
+    ]
   },
   {
     "id": "9533b032-9ed4-56d1-afb2-2acb81375063",
@@ -2283,7 +2340,9 @@
     "is_unilateral": false,
     "leaderboard_eligible": false,
     "active": true,
-    "aliases": []
+    "aliases": [
+      "Leg curl seduto"
+    ]
   },
   {
     "id": "15573f6b-27f4-535e-a379-882e2ce2216a",
@@ -2568,7 +2627,9 @@
     "is_unilateral": false,
     "leaderboard_eligible": false,
     "active": true,
-    "aliases": []
+    "aliases": [
+      "Adductor"
+    ]
   },
   {
     "id": "3095fa8a-78ff-53ec-a4cd-88ddf7d109a9",
@@ -3156,6 +3217,21 @@
     "aliases": []
   },
   {
+    "id": "4f514985-82ca-5b9c-ac14-91d98673dc2c",
+    "slug": "russian_twist",
+    "name_en": "Russian Twist",
+    "name_it": "Russian twist a corpo libero",
+    "category": "core",
+    "primary_muscle_group": "core",
+    "equipment": "bodyweight",
+    "load_type": "bodyweight",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
     "id": "1473748c-8263-5f13-aeb1-70f63d40e227",
     "slug": "barbell_deadlift",
     "name_en": "Conventional Barbell Deadlift",
@@ -3380,8 +3456,10 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
-    "aliases": []
+    "active": true,
+    "aliases": [
+      "Fireman Carry"
+    ]
   },
   {
     "id": "045f8e3f-df0f-59da-a7b8-a2a6a8edcabd",

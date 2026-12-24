@@ -1,5 +1,13 @@
 # Exercise Catalog Revision — 2026-10-30
 
+## Typed names (2026-12-24, migration applied)
+
+`20261224200000_exercise_typed_names.sql` adds 4 identities, reactivates 3 and converts 13 hand-typed names for all
+members, by the owner's request: 238 total, 125 active, 113 inactive. Only the exercise name and ID change. It stops on
+repeated set numbers, on weighted sets for a bodyweight target, or if a Community copy is lost. Unlisted names stay
+custom. Search now puts an exact name first, and "Other exercise" offers a matching standard exercise.
+See the [handoff](agents/exercise-catalog-handoff.md). The rules below still apply to everything else.
+
 ## Expansion (2026-12-24, applied by the owner)
 
 `20261224101000_exercise_catalog_expansion.sql` adds 10 cardio identities and

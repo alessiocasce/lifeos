@@ -19,7 +19,7 @@ export const catalog = Object.entries({ ...exerciseGroups, cardio: '' }).flatMap
 }));
 assertCatalog();
 function assertCatalog() {
-  if(catalog.length!==234 || active.size!==118 || catalog.filter(e=>e.active).length!==118 || new Set(catalog.map(e=>e.id)).size!==catalog.length || new Set(catalog.map(e=>e.slug)).size!==catalog.length) throw new Error('Catalog identity/count failure');
+  if(catalog.length!==238 || active.size!==125 || catalog.filter(e=>e.active).length!==125 || new Set(catalog.map(e=>e.id)).size!==catalog.length || new Set(catalog.map(e=>e.slug)).size!==catalog.length) throw new Error('Catalog identity/count failure');
 }
 const json = JSON.stringify(catalog,null,2)+'\n';
 // Plain-module subset for serverless functions, which never import the app's JSON.
