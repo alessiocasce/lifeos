@@ -1,8 +1,19 @@
 # Exercise Catalog Revision — 2026-10-30
 
+## Expansion (2026-12-24, applied by the owner)
+
+`20261224101000_exercise_catalog_expansion.sql` adds 10 cardio identities and
+activates 29 existing ones: 234 total, 118 active, 116 inactive. Active counts:
+Chest 20, Back 15, Shoulders 11, Biceps 10, Triceps 8, Quadriceps 8, Hamstrings 5,
+Glutes 9, Calves 6, Core 13, Full Body 3, Cardio 10. Cardio records minutes in the
+reps field. No ID, logged set or template row changes. It can be run twice.
+The generator also writes `api/_utils/exerciseCatalogData.js` for the server.
+The file must not end in `_exercise_catalog_revision.sql`, and it is not in the
+applied seals. The section below describes the 2026-10-30 baseline.
+
 ## Identity / Selection
 
-The catalog contains 224 immutable identities: 79 active, 145 inactive. Original
+The catalog contained 224 immutable identities: 79 active, 145 inactive. Original
 217 UUID/slug pairs are unchanged; seven new slugs are deterministic. Counts:
 Chest 20, Back 15, Shoulders 11, Biceps 10, Triceps 8, Quadriceps 8, Hamstrings 4,
 Glutes 0, Calves 1, Core 1, Full Body 1.

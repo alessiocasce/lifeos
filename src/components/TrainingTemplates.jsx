@@ -5,7 +5,19 @@ import { TEMPLATE_COLORS, TEMPLATE_ICONS, templateAppearance } from '../utils/te
 import { TrainingTemplateIcon } from './TrainingTemplateIcon';
 import { ExerciseSelector } from './ExerciseSelector';
 import { exerciseLabel } from '../utils/exerciseCatalog';
+import { setMeasure, workoutRepsLabel } from '../utils/workoutCompletion';
+import { countLabel } from './SharedWorkout';
 export { TrainingTemplateIcon } from './TrainingTemplateIcon';
+
+export function formatTemplateTarget(exercise) {
+  const measure = setMeasure(exercise);
+  const reps = exercise.target_reps ? `${exercise.target_reps}${measure === 'minutes' ? ' min' : measure === 'seconds' ? ' s' : ''}` : '';
+  if (exercise.target_sets && reps) return `${exercise.target_sets} × ${reps}`;
+  if (exercise.target_sets) return countLabel(exercise.target_sets, 'set', 'sets');
+  return reps ? (reps === String(exercise.target_reps) ? `${reps} ${t('reps')}` : reps) : '';
+}
+
+const wholeNumber = (text, max) => { const value = Number(text.replace(/\D/g, '').slice(0, 3)); return value ? Math.min(max, value) : null; };
 
 function DraftExerciseActions({ open, children }) {
   const [present, setPresent] = useState(open);
@@ -26,10 +38,13 @@ function DraftExerciseActions({ open, children }) {
     } else { motion.current?.updatePlaybackRate(-1); motion.current?.play(); }
   }, [open]);
   useEffect(() => () => motion.current?.cancel(), []);
-  return open || present ? <div ref={element} className="training-draft-actions-clip" aria-hidden={!open} inert={!open ? '' : undefined}><div className="training-draft-actions">{children}</div></div> : null;
+  return open || present ? <div ref={element} className="training-draft-actions-clip" aria-hidden={!open} inert={!open ? '' : undefined}>{children}</div> : null;
 }
 
-export function TemplateExerciseDrafts({ exercises, onChange }) {
+export function TemplateExerciseDrafts({ exercises, onChange: publish }) {
+  // The last exercise has nothing after it to be paired with.
+  const onChange = rows => publish(rows.map((row, index) => index === rows.length - 1 && row.superset_with_next ? { ...row, superset_with_next: false } : row));
+  const update = (id, patch) => { capture(); onChange(exercises.map(row => row.draft_id === id ? { ...row, ...patch } : row)); };
   const [options, setOptions] = useState(null);
   const addTrigger = useRef(null);
   const list = useRef(null), previous = useRef(new Map()), springs = useRef(new Map()), frame = useRef(null);
@@ -85,13 +100,22 @@ export function TemplateExerciseDrafts({ exercises, onChange }) {
       }}>
         <div className="training-template-exercise-row">
           <span className="training-exercise-number">{String(index + 1).padStart(2, '0')}</span>
-          <span className="training-template-exercise-name min-w-0 flex-1">{exerciseLabel(exercise)}</span>
+          <span className="training-template-exercise-name min-w-0 flex-1">{exerciseLabel(exercise)}
+            {formatTemplateTarget(exercise) || exercise.superset_with_next ? <small>{[formatTemplateTarget(exercise), exercise.superset_with_next ? t('Superset with next') : ''].filter(Boolean).join(' · ')}</small> : null}</span>
           <button type="button" className="training-template-options" aria-label={`${t('Exercise options')} ${exerciseLabel(exercise)}`} aria-expanded={options === exercise.draft_id} onClick={() => setOptions(options === exercise.draft_id ? null : exercise.draft_id)}><MoreHorizontal size={20} /></button>
         </div>
         <DraftExerciseActions open={options === exercise.draft_id}>
+          <div className="training-draft-targets">
+            <label>{t('Target sets')}<input inputMode="numeric" value={exercise.target_sets ?? ''} placeholder="—" onChange={event => update(exercise.draft_id, { target_sets: wholeNumber(event.target.value, 20) })} /></label>
+            <label>{t(`Target ${workoutRepsLabel(exercise).toLowerCase()}`)}<input inputMode="numeric" value={exercise.target_reps ?? ''} placeholder="—" onChange={event => update(exercise.draft_id, { target_reps: wholeNumber(event.target.value, 999) })} /></label>
+            <label className="is-wide">{t('Exercise note')}<input type="text" maxLength={500} value={exercise.notes || ''} onChange={event => update(exercise.draft_id, { notes: event.target.value })} /></label>
+            <label className="is-wide is-check"><input type="checkbox" disabled={index === exercises.length - 1} checked={Boolean(exercise.superset_with_next)} onChange={event => update(exercise.draft_id, { superset_with_next: event.target.checked })} />{t('Superset with next exercise')}</label>
+          </div>
+          <div className="training-draft-actions">
           <button type="button" className="training-template-action" aria-label={t('Move up')} disabled={index === 0} onClick={() => move(index, -1)}><ChevronDown size={16} className="rotate-180" /><span>{t('Up')}</span></button>
           <button type="button" className="training-template-action" aria-label={t('Move down')} disabled={index === exercises.length - 1} onClick={() => move(index, 1)}><ChevronDown size={16} /><span>{t('Down')}</span></button>
           <button type="button" className="training-template-action is-destructive" aria-label={t('Remove exercise')} onClick={() => { capture(); onChange(exercises.filter(row => row.draft_id !== exercise.draft_id)); setOptions(null); requestAnimationFrame(() => addTrigger.current?.querySelector('button')?.focus({ preventScroll: true })); }}><Trash2 size={16} /><span>{t('Remove')}</span></button>
+          </div>
         </DraftExerciseActions>
       </div>)}
     </div>}
@@ -185,7 +209,7 @@ export function TrainingQuickStart({ templates, status, error, busy, startingId,
       const startable = Boolean(template.id && count);
       return <button key={template.id} type="button" disabled={busy || status !== 'ready' || Boolean(error)} aria-label={`${t(startable ? 'Start' : 'Set up')} ${template.name}`} onClick={() => startable ? onStart(template.id) : onSetup(template)} className="training-template-card" style={{ '--template-accent': color }}>
         <span className="training-template-icon"><TrainingTemplateIcon iconKey={appearance.icon_key} size={36} /></span>
-        <span className="training-template-copy"><span className="training-template-name">{template.name}</span><span className="training-template-detail">{startable ? `${count}${t(' exercises')}` : t('Set up template')}</span></span>
+        <span className="training-template-copy"><span className="training-template-name">{template.name}</span><span className="training-template-detail">{startable ? countLabel(count, 'exercise', 'exercises') : t('Set up template')}</span></span>
         {startingId === template.id ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <ChevronRight size={20} className="training-template-chevron" aria-hidden="true" />}
       </button>;
     })}</div>

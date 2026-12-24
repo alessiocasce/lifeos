@@ -880,6 +880,7 @@ Automated: `npm run test:companion-agent` (PGlite, scripted model, no network) a
 - [ ] Quoting an expired check-in gets the deterministic "scaduto" answer; quoting an ordinary Brain message is answered in context.
 - [ ] `ai_chat_messages.metadata.brain_trace.companion` shows the model, steps, tool calls, cost and latency, with no chain-of-thought.
 - [ ] With `x-lifeos-debug: true`, debug appears only in the HTTP JSON, never in WhatsApp text.
+- [ ] Training answers for accounts with over 1,000 sets include all of them; assisted exercises improve when assistance drops; muscle questions follow the exercise's catalog muscle.
 - [ ] `COMPANION_AGENT` off (unset, `false` or a typo) routes WhatsApp to the legacy pipeline.
 
 Step 1 follow-up (2026-11-23):

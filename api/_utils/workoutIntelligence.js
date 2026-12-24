@@ -1,4 +1,8 @@
 import { safePreview } from './brainTrace.js';
+import { exerciseIdentityKey, resolveExercise } from './exerciseIdentity.js';
+import { bestPerformance, comparePerformance, estimateOneRepMax, exerciseMeasure, isDurationMeasure } from '../../src/utils/trainingMetrics.js';
+
+export { estimateOneRepMax };
 
 const DEFAULT_EXERCISE_LIMIT = 12;
 const DEFAULT_TOP_SET_LIMIT = 8;
@@ -15,7 +19,7 @@ export function buildWorkoutIntelligence({
   const normalizedWorkouts = normalizeWorkouts(workouts);
   const normalizedSets = normalizeWorkoutSets(normalizedWorkouts, sets);
   const workingSets = normalizedSets.filter((set) => !set.is_warmup);
-  const exerciseNames = [...new Set(workingSets.map((set) => set.exercise).filter(Boolean))];
+  const exerciseKeys = new Set(workingSets.map((set) => set.exercise_key));
   const warnings = [];
 
   if (!normalizedWorkouts.length) warnings.push('no_recent_workouts');
@@ -37,7 +41,7 @@ export function buildWorkoutIntelligence({
       workout_count: normalizedWorkouts.length,
       set_count: normalizedSets.length,
       working_set_count: workingSets.length,
-      exercise_count: exerciseNames.length,
+      exercise_count: exerciseKeys.size,
       warnings,
     },
     latest_session: latestSession,
@@ -50,20 +54,11 @@ export function buildWorkoutIntelligence({
 
 export function buildExerciseProgression({ workouts = [], sets = [], maxExercises = DEFAULT_EXERCISE_LIMIT } = {}) {
   const workoutById = new Map(workouts.map((workout) => [workout.id, workout]));
-  const exerciseGroups = groupBy(sets.filter((set) => !set.is_warmup && set.exercise), 'exercise');
-  return [...exerciseGroups.entries()]
-    .map(([exercise, exerciseSets]) => buildExerciseProgressionEntry(exercise, exerciseSets, workoutById))
+  const keyed = sets.filter((set) => !set.is_warmup && set.exercise).map((set) => ({ ...set, exercise_key: set.exercise_key ?? exerciseIdentityKey(set) }));
+  return [...groupBy(keyed, 'exercise_key').values()]
+    .map((exerciseSets) => buildExerciseProgressionEntry(exerciseSets, workoutById))
     .sort(compareProgressionEntries)
     .slice(0, normalizePositiveInteger(maxExercises, DEFAULT_EXERCISE_LIMIT));
-}
-
-export function estimateOneRepMax(weight, reps) {
-  const normalizedWeight = Number(weight);
-  const normalizedReps = Number(reps);
-  if (!Number.isFinite(normalizedWeight) || !Number.isFinite(normalizedReps) || normalizedWeight <= 0 || normalizedReps <= 0) {
-    return null;
-  }
-  return round(normalizedWeight * (1 + normalizedReps / 30), 1);
 }
 
 function normalizeWorkouts(workouts) {
@@ -99,6 +94,9 @@ function normalizeWorkoutSets(workouts, sets) {
       workout_name: set.workout_name ?? null,
       performed_on: set.performed_on ?? null,
       exercise: safePreview(set.exercise || 'Unknown', 120),
+      exercise_id: set.exercise_id ?? null,
+      // Renames and translations share one catalog identity, so history never splits by label.
+      exercise_key: exerciseIdentityKey(set.exercise_id === undefined ? set.exercise : set),
       set_number: finiteOrNull(set.set_number),
       is_warmup: Boolean(set.is_warmup),
       weight: finiteOrRaw(set.weight),
@@ -114,22 +112,21 @@ function buildLatestSessionSummary(workout, allSets, maxTopSets) {
   if (!workout) return null;
   const sessionSets = allSets.filter((set) => set.workout_id === workout.id);
   const workingSets = sessionSets.filter((set) => !set.is_warmup);
-  const byExercise = groupBy(sessionSets, 'exercise');
-  const exercises = [...byExercise.entries()].map(([exercise, exerciseSets]) => {
+  const exercises = [...groupBy(sessionSets, 'exercise_key').values()].map((exerciseSets) => {
     const exerciseWorkingSets = exerciseSets.filter((set) => !set.is_warmup);
+    const measure = measureOf(exerciseSets);
     return {
-      exercise,
+      exercise: exerciseSets.at(-1).exercise,
       set_count: exerciseSets.length,
       working_set_count: exerciseWorkingSets.length,
       warmup_set_count: exerciseSets.length - exerciseWorkingSets.length,
-      top_set: compactSetWithEstimate(pickTopSet(exerciseWorkingSets)),
-      total_reps: sumFinite(exerciseWorkingSets.map((set) => set.reps)),
-      total_volume: calculateVolume(exerciseWorkingSets),
+      top_set: compactSetWithEstimate(bestPerformance(exerciseWorkingSets, measure), measure),
+      ...sessionTotals(exerciseWorkingSets, measure),
     };
   });
 
   const topSets = workingSets
-    .map(compactSetWithEstimate)
+    .map((set) => compactSetWithEstimate(set, measureOf([set])))
     .filter(Boolean)
     .sort(compareTopSetsDesc)
     .slice(0, normalizePositiveInteger(maxTopSets, DEFAULT_TOP_SET_LIMIT));
@@ -149,20 +146,22 @@ function buildLatestSessionSummary(workout, allSets, maxTopSets) {
   };
 }
 
-function buildExerciseProgressionEntry(exercise, sets, workoutById) {
+function buildExerciseProgressionEntry(sets, workoutById) {
+  const measure = measureOf(sets);
   const sessionGroups = groupBy(sets, 'workout_id');
   const sessions = [...sessionGroups.entries()]
     .map(([workoutId, sessionSets]) => {
       const workout = workoutById.get(workoutId) ?? {};
-      const topSet = pickTopSet(sessionSets);
+      const topSet = bestPerformance(sessionSets, measure);
       return {
         workout_id: workoutId,
         workout_name: workout.name ?? sessionSets[0]?.workout_name ?? null,
         performed_on: workout.performed_on ?? sessionSets[0]?.performed_on ?? null,
+        started_at: workout.started_at ?? null,
+        exercise: sessionSets.at(-1).exercise,
         set_count: sessionSets.length,
-        total_reps: sumFinite(sessionSets.map((set) => set.reps)),
-        total_volume: calculateVolume(sessionSets),
-        top_set: compactSetWithEstimate(topSet),
+        ...sessionTotals(sessionSets, measure),
+        top_set: compactSetWithEstimate(topSet, measure),
       };
     })
     .filter((session) => session.top_set)
@@ -170,13 +169,14 @@ function buildExerciseProgressionEntry(exercise, sets, workoutById) {
 
   const latest = sessions[0] ?? null;
   const previous = sessions[1] ?? null;
-  const best = [...sessions].sort((a, b) => compareTopSetsDesc(a.top_set, b.top_set))[0] ?? null;
-  const trend = compareSessionTrend(latest, previous);
+  const best = [...sessions].sort((a, b) => comparePerformance(b.top_set, a.top_set, measure))[0] ?? null;
+  const trend = compareSessionTrend(latest, previous, measure);
   const volumeTrend = compareVolumeTrend(latest, previous);
-  const plateau = detectPlateau(sessions.slice(0, 3));
+  const plateau = detectPlateau(sessions.slice(0, 3), measure);
 
   return {
-    exercise,
+    exercise: latest?.exercise ?? sets.at(-1).exercise,
+    measure,
     sessions_analyzed: sessions.length,
     latest_session_date: latest?.performed_on ?? null,
     previous_session_date: previous?.performed_on ?? null,
@@ -185,14 +185,16 @@ function buildExerciseProgressionEntry(exercise, sets, workoutById) {
     best_top_set: best?.top_set ?? null,
     total_recent_working_sets: sumFinite(sessions.map((session) => session.set_count)),
     volume_trend: volumeTrend,
-    estimated_1rm_trend: trend,
+    performance_trend: trend,
+    // One-rep-max only means something for external load.
+    estimated_1rm_trend: measure === 'load' ? trend : 'unknown',
     plateau,
-    next_target: buildNextTarget({ latest, previous, plateau }),
+    next_target: buildNextTarget({ latest, previous, plateau, measure }),
     warnings: buildProgressionWarnings(sessions),
   };
 }
 
-function buildNextTarget({ latest, previous, plateau }) {
+function buildNextTarget({ latest, previous, plateau, measure }) {
   const topSet = latest?.top_set;
   if (!topSet) {
     return {
@@ -204,6 +206,7 @@ function buildNextTarget({ latest, previous, plateau }) {
   const weight = Number(topSet.weight);
   const reps = Number(topSet.reps);
   const rpe = Number(topSet.rpe);
+  if (measure !== 'load') return buildUnloadedTarget({ topSet, previous, plateau, measure, weight, reps });
   if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0 || reps <= 0) {
     return {
       type: 'repeat_baseline',
@@ -255,6 +258,28 @@ function buildNextTarget({ latest, previous, plateau }) {
     reps: Math.max(5, Math.min(8, reps - 2)),
     text: `Consider the smallest load jump on ${topSet.exercise}: about ${formatSetTarget(nextWeight, Math.max(5, Math.min(8, reps - 2)))}.`,
   };
+}
+
+// Assistance falls as strength rises; bodyweight and timed work progress through reps or time.
+function buildUnloadedTarget({ topSet, previous, plateau, measure, weight, reps }) {
+  if (!Number.isFinite(reps) || reps <= 0) {
+    return { type: 'repeat_baseline', confidence: 'low', text: `Repeat ${topSet.exercise} with clean logged sets before progressing.` };
+  }
+  const load = Number.isFinite(weight) ? weight : 0;
+  const unit = measure === 'minutes' ? ' min' : measure === 'seconds' ? ' s' : ' reps';
+  const describe = (nextLoad, nextReps) => measure === 'assistance' ? `${nextLoad}kg assistance x${nextReps}`
+    : `${nextLoad > 0 ? `+${nextLoad}kg for ` : ''}${nextReps}${unit}`;
+  if (!previous || plateau || (Number.isFinite(Number(topSet.rpe)) && topSet.rpe !== null && Number(topSet.rpe) >= 9.5)) {
+    return { type: previous ? 'maintain' : 'repeat_baseline', confidence: previous ? 'medium' : 'low', weight: load, reps,
+      text: `Repeat ${topSet.exercise} at ${describe(load, reps)} before progressing.` };
+  }
+  if (measure === 'assistance' && reps >= 12 && load > 0) {
+    const nextLoad = Math.max(0, load - 5);
+    return { type: 'assistance', confidence: 'medium', weight: nextLoad, reps: 8, text: `Reduce assistance on ${topSet.exercise}: about ${describe(nextLoad, 8)}.` };
+  }
+  const step = measure === 'seconds' ? 5 : 1;
+  return { type: isDurationMeasure(measure) ? 'duration' : 'reps', confidence: 'medium', weight: load, reps: reps + step,
+    text: `Try ${topSet.exercise} at ${describe(load, reps + step)} if warmups feel normal.` };
 }
 
 function buildRecoveryCaveat(healthLogs, generatedAt) {
@@ -320,17 +345,26 @@ function buildNextSessionSuggestion({ latestSession, exerciseProgression, recove
     target_exercises: exerciseProgression.slice(0, 3).map((entry) => ({
       exercise: entry.exercise,
       target: entry.next_target,
-      trend: entry.estimated_1rm_trend,
+      trend: entry.performance_trend,
       plateau: entry.plateau,
     })),
   };
 }
 
-function pickTopSet(sets) {
-  return [...(sets ?? [])].filter((set) => !set.is_warmup).sort(compareTopSetsDesc)[0] ?? null;
+function measureOf(sets) {
+  const set = sets.at(-1);
+  return exerciseMeasure(resolveExercise(set.exercise_id ? set : set.exercise), sets);
 }
 
-function compactSetWithEstimate(set) {
+// Weight x reps is meaningless for assistance and for minutes or seconds.
+function sessionTotals(sets, measure) {
+  const total = sumFinite(sets.map((set) => set.reps));
+  return isDurationMeasure(measure)
+    ? { total_reps: null, total_volume: null, total_duration: total, duration_unit: measure }
+    : { total_reps: total, total_volume: measure === 'assistance' ? null : calculateVolume(sets) };
+}
+
+function compactSetWithEstimate(set, measure = 'load') {
   if (!set) return null;
   return {
     id: set.id,
@@ -340,14 +374,19 @@ function compactSetWithEstimate(set) {
     weight: set.weight,
     reps: set.reps,
     rpe: set.rpe,
-    estimated_1rm: estimateOneRepMax(set.weight, set.reps),
+    ...(measure === 'load' ? {} : { measure }),
+    estimated_1rm: measure === 'load' ? estimateOneRepMax(set.weight, set.reps) : null,
     performed_at: set.performed_at,
     notes: set.notes,
   };
 }
 
-function compareSessionTrend(latest, previous) {
+function compareSessionTrend(latest, previous, measure) {
   if (!latest?.top_set || !previous?.top_set) return 'unknown';
+  if (measure !== 'load') {
+    const change = comparePerformance(latest.top_set, previous.top_set, measure);
+    return change > 0 ? 'up' : change < 0 ? 'down' : 'flat';
+  }
   const latestValue = latest.top_set.estimated_1rm;
   const previousValue = previous.top_set.estimated_1rm;
   if (!Number.isFinite(latestValue) || !Number.isFinite(previousValue)) return 'unknown';
@@ -369,8 +408,9 @@ function compareVolumeTrend(latest, previous) {
   return 'flat';
 }
 
-function detectPlateau(sessions) {
+function detectPlateau(sessions, measure) {
   if (!Array.isArray(sessions) || sessions.length < 3) return false;
+  if (measure !== 'load') return sessions.every((session) => comparePerformance(session.top_set, sessions[0].top_set, measure) === 0);
   const values = sessions.map((session) => session.top_set?.estimated_1rm).filter(Number.isFinite);
   if (values.length < 3) return false;
   return Math.max(...values) - Math.min(...values) <= Math.max(1, values[0] * 0.01);
@@ -400,6 +440,7 @@ function compareWorkoutsDesc(a, b) {
 
 function compareSessionsDesc(a, b) {
   return String(b.performed_on || '').localeCompare(String(a.performed_on || ''))
+    || String(b.started_at || '').localeCompare(String(a.started_at || ''))
     || String(b.workout_id || '').localeCompare(String(a.workout_id || ''));
 }
 

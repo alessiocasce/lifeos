@@ -7,16 +7,14 @@ import {
   ChevronRight,
   ChevronDown,
   ClipboardList,
-  Database,
   Dumbbell,
   History,
   Loader2,
   Pencil,
   Plus,
-  Square,
   Trash2,
   X,
-  MoreHorizontal, Settings2, Repeat2, Minus, Flag,
+  MoreHorizontal, Settings2, Minus, Flag, CloudOff, RotateCcw,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useId, useMemo, useState, useRef } from 'react';
 import { useLocalDay } from '../hooks/useLocalDay';
@@ -27,29 +25,31 @@ import { useWorkoutDraft } from '../hooks/useWorkoutDraft';
 import { TrainingSheet } from '../components/TrainingSheet';
 import { ConfirmationDialog } from '../components/ConfirmationDialog';
 import { useDestructiveConfirmation } from '../hooks/useDestructiveConfirmation';
-import { prefillWorkoutTargets, nextWorkoutDraft } from '../utils/workoutPrefill';
-import { workoutCompletionMetrics, completedTemplateExercises, workoutWeightLabel, trainingExerciseLabel } from '../utils/workoutCompletion';
+import { prefillWorkoutTargets, nextSupersetExercise, nextWorkoutDraft } from '../utils/workoutPrefill';
+import { workoutCompletionMetrics, completedTemplateExercises, formatSetResult, formatTrainingNumber as formatNumber, setMeasure, workoutRepsLabel, workoutWeightLabel, trainingExerciseLabel } from '../utils/workoutCompletion';
+import { useOlderExerciseSessions } from '../hooks/usePreviousPerformance';
+import { TrainingProgress } from '../components/TrainingProgress';
+import { countLabel } from '../components/SharedWorkout';
 import { exerciseIdentityKey, resolveExercise } from '../utils/exerciseCatalog';
+import { isDurationMeasure } from '../utils/trainingMetrics';
 import { WorkoutRestTimer } from '../components/WorkoutRestTimer';
 import { useWorkoutHistoryFilter } from '../hooks/useWorkoutHistoryFilter';
 import { ExerciseSelector } from '../components/ExerciseSelector';
-import { TrainingQuickStart, TemplateAppearanceEditor, TemplateExerciseDrafts, TrainingTemplateIcon } from '../components/TrainingTemplates';
+import { formatTemplateTarget, TrainingQuickStart, TemplateAppearanceEditor, TemplateExerciseDrafts, TrainingTemplateIcon } from '../components/TrainingTemplates';
 import { TEMPLATE_COLORS, normalizeTemplateAppearance } from '../utils/templateAppearance';
-import { emptySetDraft, readExerciseDraft, writeWorkoutDraft, withDraftBaseline, hasWorkoutDraftEdits, draftHasEdits, acknowledgeWorkoutCompletion, isWorkoutCompletionAcknowledged, readCompletionTemplate, writeCompletionTemplate } from '../utils/workoutContinuity';
+import { emptySetDraft, isForgottenWorkout, lastWorkoutActivity, readExerciseDraft, writeWorkoutDraft, withDraftBaseline, hasWorkoutDraftEdits, draftHasEdits, acknowledgeWorkoutCompletion, isWorkoutCompletionAcknowledged, readCompletionTemplate, writeCompletionTemplate } from '../utils/workoutContinuity';
 import { useLifeOS } from '../context/LifeOSContext';
-import { MiniMetric, Panel, PanelHeader, Tag } from '../components/ui';
 import '../styles/trainingStart.css';
 import '../styles/trainingActive.css';
 
 const WARMUP_SET_NUMBER_OFFSET = 1000;
-const exerciseLabel = value => trainingExerciseLabel(value, getLocale().startsWith('it') ? 'it' : 'en');
+const exerciseLabel = value => trainingExerciseLabel(value, getLocale().startsWith('it') ? 'it' : 'en') || t('Unknown exercise');
 
 export function WorkoutTab() {
   const today = useLocalDay();
   const liveConfirmation = useDestructiveConfirmation();
   const {
     authUser,
-    activeWorkoutId,
     activeWorkoutSession,
     createWorkoutTemplate,
     createWorkoutTemplateExercise,
@@ -57,15 +57,12 @@ export function WorkoutTab() {
     createWorkoutSession,
     createWorkoutSet,
     deleteWorkoutTemplate,
-    deleteWorkoutTemplateExercise,
     deleteWorkoutSession,
     deleteWorkoutSet,
     endWorkoutSession,
-    reorderWorkoutTemplateExercise,
     setActiveWorkoutId,
     setUnsavedWork,
-    updateWorkoutTemplate,
-    updateWorkoutTemplateExercise,
+    syncWorkoutSets,
     updateWorkoutSession,
     updateWorkoutSet,
     workoutSessions,
@@ -92,13 +89,14 @@ export function WorkoutTab() {
   const [savingEditId, setSavingEditId] = useState(null);
   const [deletingSetId, setDeletingSetId] = useState(null);
   const [savingSession, setSavingSession] = useState(false);
-  const [selectingToday, setSelectingToday] = useState(false);
   const [endingSessionId, setEndingSessionId] = useState(null);
   const [deletingSessionId, setDeletingSessionId] = useState(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
   const [formError, setFormError] = useState('');
   const [startingTemplateId, setStartingTemplateId] = useState(null);
-  const [lastSavedSet, setLastSavedSet] = useState(null);
+  const [lastSavedSetId, setLastSavedSetId] = useState(null);
+  // Read from the workout itself, so an edit or a deletion is reflected at once.
+  const lastSavedSet = activeWorkoutSession?.workout_sets?.find(set => set.id === lastSavedSetId) || null;
   const [trainingView, setTrainingView] = useState('live');
   const [historySessionId, setHistorySessionId] = useState(null);
   const [historyFilters, setHistoryFilters] = useState({ mode: 'all', week: today, day: null, templateId: '', open: false });
@@ -120,16 +118,21 @@ export function WorkoutTab() {
     const restored = session?.id === activeWorkoutSession?.id && exerciseIdentityKey(setForm) === exerciseIdentityKey(identity) ? setForm
       : readExerciseDraft(authUser?.id, session?.id, identity);
     const previous = restored || { ...emptySetDraft(), ...identity };
-    let next = prefillWorkoutTargets({ ...previous, ...identity, set_number: previous.is_warmup ? getNextWarmupSetNumber(session, identity) : getNextSetNumber(session, identity) }, getPreviousPerformance(workoutSessions, session, identity)?.sets);
+    let next = prefillWorkoutTargets({ ...previous, ...identity, set_number: previous.is_warmup ? getNextWarmupSetNumber(session, identity) : getNextSetNumber(session, identity) },
+      getPreviousPerformance(workoutSessions, session, identity)?.sets,
+      { savedSet: getLastWorkingSet(session, identity), targetReps: getPlannedExercise(session, identity)?.target_reps });
     if (!restored) next = withDraftBaseline(next);
     if (!session?.ended_at) writeWorkoutDraft(authUser?.id, session?.id, next);
     if (session?.id === activeWorkoutSession?.id) setSetForm(next);
   };
+  const chooseExercise = exercise => { setLastSavedSetId(null); setFormError(''); selectExerciseDraft(exercise); };
 
   const todaysSessions = useMemo(() => workoutSessions.filter((session) => session.performed_on === today), [workoutSessions, today]);
+  const olderSessions = useOlderExerciseSessions({ userId: authUser?.id, session: activeWorkoutSession?.ended_at ? null : activeWorkoutSession,
+    exercise: setForm, enabled: trainingView === 'live' && Boolean(workoutHistory?.hasMore) });
   const previousPerformance = useMemo(
-    () => getPreviousPerformance(workoutSessions, activeWorkoutSession, setForm),
-    [activeWorkoutSession, setForm.exercise, setForm.exercise_id, workoutSessions],
+    () => getPreviousPerformance([...workoutSessions, ...olderSessions.sessions.filter(row => !workoutSessions.some(session => session.id === row.id))], activeWorkoutSession, setForm),
+    [activeWorkoutSession, setForm.exercise, setForm.exercise_id, workoutSessions, olderSessions],
   );
   const nextSetNumber = useMemo(
     () => getNextSetNumber(activeWorkoutSession, setForm),
@@ -139,10 +142,14 @@ export function WorkoutTab() {
     () => buildPersistedTemplatePlan(activeWorkoutSession),
     [activeWorkoutSession],
   );
-  const exerciseSuggestions = useMemo(
-    () => buildExerciseSuggestions(activeWorkoutSession, workoutTemplates, workoutSessions),
-    [activeWorkoutSession, workoutSessions, workoutTemplates],
-  );
+  // History that arrives after the exercise was chosen fills a form that is still blank.
+  useEffect(() => {
+    if (!olderSessions.sessions.length || !previousPerformance) return;
+    setSetForm(previous => {
+      if (previous.weight !== '' || previous.reps !== '' || draftHasEdits(previous)) return previous;
+      return withDraftBaseline(prefillWorkoutTargets(previous, previousPerformance.sets));
+    });
+  }, [olderSessions]);
 
   useEffect(() => {
     setSetForm((prev) => ({
@@ -199,31 +206,6 @@ export function WorkoutTab() {
     }
   };
 
-  const selectOrStartToday = async () => {
-    setFormError('');
-    const existing = todaysSessions[0];
-    if (existing) {
-      setActiveWorkoutId(existing.id);
-      return;
-    }
-
-    setSelectingToday(true);
-    try {
-      await createWorkoutSession({
-        name: sessionForm.name.trim() || 'Today Workout',
-        performed_on: today,
-        started_at: new Date().toISOString(),
-        template_id: null,
-        template_snapshot: [],
-        notes: sessionForm.notes.trim(),
-      });
-    } catch (error) {
-      setFormError(error.message || t("Failed to start today workout."));
-    } finally {
-      setSelectingToday(false);
-    }
-  };
-
   const fillLoggerFromTemplateExercise = (exercise, session = activeWorkoutSession) => {
     if (!exercise) return;
     selectExerciseDraft(exercise, session);
@@ -249,6 +231,9 @@ export function WorkoutTab() {
         exercise_id: resolveExercise(exercise)?.id || null,
         exercise_order: Number(exercise.exercise_order) || index + 1,
         notes: exercise.notes ?? '',
+        target_sets: exercise.target_sets ?? null,
+        target_reps: exercise.target_reps ?? null,
+        superset_with_next: Boolean(exercise.superset_with_next) && index < exercises.length - 1,
       }));
       const created = await createWorkoutSession({
         name: getUniqueSessionName(template.name, todaysSessions),
@@ -311,10 +296,13 @@ export function WorkoutTab() {
         workout_sets: [...(activeWorkoutSession.workout_sets ?? []), createdSet],
       };
       const nextDraft = withDraftBaseline(nextWorkoutDraft(setForm, previousPerformance?.sets,
-        createdSet, getNextSetNumber(projectedSession, setForm)));
+        createdSet, getNextSetNumber(projectedSession, setForm), getPlannedExercise(activeWorkoutSession, setForm)?.target_reps));
       writeWorkoutDraft(authUser?.id, activeWorkoutSession.id, nextDraft);
       setSetForm(nextDraft);
-      setLastSavedSet(createdSet);
+      setLastSavedSetId(createdSet.id);
+      const partner = createdSet.is_warmup ? null : nextSupersetExercise(visibleTemplatePlan?.exercises || [], normalizeExercise(setForm), normalizeExercise,
+        exercise => getNextSetNumber(projectedSession, exercise) - 1);
+      if (partner) selectExerciseDraft(partner, projectedSession);
     } catch (error) {
       setFormError(error.message || t("Failed to save set."));
     } finally {
@@ -386,17 +374,30 @@ export function WorkoutTab() {
     finally { setDeletingSetId(null); }
   } });
 
-  const endSession = async (sessionId) => {
-    if (endingSessionId || savingSetRef.current) return;
+  const finishSession = async (sessionId, endedAt) => {
     setEndingSessionId(sessionId);
     setFormError('');
-    try {
-      await endWorkoutSession(sessionId);
-    } catch (error) {
-      setFormError(error.message || t("Failed to end workout."));
-    } finally {
-      setEndingSessionId(null);
-    }
+    try { await endWorkoutSession(sessionId, endedAt); }
+    finally { setEndingSessionId(null); }
+  };
+  const endSession = (session) => {
+    if (endingSessionId || savingSetRef.current) return;
+    const unsaved = editForm || draftHasEdits(setForm) || hasWorkoutDraftEdits(authUser?.id, session.id);
+    liveConfirmation.ask({ title: 'End this workout?', label: 'Finish workout',
+      message: unsaved ? 'You have a set that is not saved. It will be lost if you finish now.'
+        : session.workout_sets?.length ? 'You can reopen it from the next screen.' : 'No sets have been logged in this workout.',
+      reversible: !unsaved, action: () => finishSession(session.id) });
+  };
+  const endOpenSession = (session) => {
+    if (endingSessionId) return;
+    const forgotten = isForgottenWorkout(session);
+    liveConfirmation.ask({ title: 'End this workout?', label: 'Finish workout',
+      message: forgotten ? 'It will be closed at the time of its last recorded activity.' : 'You can still edit it in History.',
+      reversible: true, action: () => finishSession(session.id, forgotten ? new Date(lastWorkoutActivity(session)).toISOString() : undefined) });
+  };
+  const reopenSession = async (session) => {
+    await updateWorkoutSession(session.id, { ended_at: null });
+    setActiveWorkoutId(session.id);
   };
 
   const removeSession = async (sessionId) => {
@@ -421,9 +422,9 @@ export function WorkoutTab() {
     <div className={`grid min-w-0 grid-cols-12 gap-3 overflow-x-clip pb-4 ${activeWorkoutSession && !activeWorkoutSession.ended_at && trainingView === 'live' ? 'training-active' : ''}`} style={{ '--workout-accent': TEMPLATE_COLORS[appearance.color_key] }}>
       {liveConfirmation.dialog}
       <div role="group" aria-label={t("Training view")} className="training-views col-span-12 flex gap-1 border-b border-white/10">
-        {['live', 'history', 'manage'].map((view) => (
-          <button key={view} type="button" aria-pressed={trainingView === view} disabled={templateBusy} onClick={() => { if (view !== trainingView) historyLeave.current(() => templateLeave.current(() => setTrainingView(view))); }} className={`min-h-11 px-5 text-sm font-medium ${trainingView === view ? 'border-b-2 border-zinc-200 text-zinc-100' : 'text-zinc-400'}`}>
-            {view === 'live' ? t("Live") : view === 'history' ? t("History") : t("Manage")}
+        {[['live', 'Live'], ['history', 'History'], ['progress', 'Progress'], ['manage', 'Manage']].map(([view, label]) => (
+          <button key={view} type="button" aria-pressed={trainingView === view} disabled={templateBusy} onClick={() => { if (view !== trainingView) historyLeave.current(() => templateLeave.current(() => setTrainingView(view))); }} className={`min-h-11 text-sm font-medium ${trainingView === view ? 'border-b-2 border-zinc-200 text-zinc-100' : 'text-zinc-400'}`}>
+            {t(label)}
           </button>
         ))}
       </div>
@@ -435,7 +436,7 @@ export function WorkoutTab() {
           deleteWorkoutTemplate={deleteWorkoutTemplate} workoutTemplates={workoutTemplates}
           workoutTemplatesStatus={workoutTemplatesStatus} />
       </div>
-      {trainingView === 'manage' ? null : trainingView === 'history' ? (
+      {trainingView === 'manage' ? null : trainingView === 'progress' ? <TrainingProgress key={authUser?.id || 'guest'} userId={authUser?.id} today={today} /> : trainingView === 'history' ? (
         <WorkoutHistory
           sessions={workoutSessions}
           activeSession={activeWorkoutSession}
@@ -453,7 +454,7 @@ export function WorkoutTab() {
           error={workoutSessionsError}
         />
       ) : activeWorkoutSession?.ended_at && !completionDismissed ? (
-        <WorkoutCompleted key={`${authUser?.id}:${activeWorkoutSession.id}`} session={activeWorkoutSession} onBack={() => {
+        <WorkoutCompleted key={`${authUser?.id}:${activeWorkoutSession.id}`} session={activeWorkoutSession} onReopen={() => reopenSession(activeWorkoutSession)} onBack={() => {
           acknowledgeWorkoutCompletion(authUser?.id, activeWorkoutSession.id);
           setDismissedCompletion(`${authUser?.id}:${activeWorkoutSession.id}`);
           setActiveWorkoutId(null); setFormError('');
@@ -467,10 +468,10 @@ export function WorkoutTab() {
             onUpdate={updateWorkoutSession}
             onDelete={() => removeSession(activeWorkoutSession.id)}
             confirmDelete={deleteConfirmId === activeWorkoutSession.id}
+            onOptionsClosed={() => setDeleteConfirmId(null)}
             deleting={deletingSessionId === activeWorkoutSession.id}
             error={formError}
             ending={endingSessionId === activeWorkoutSession.id || savingSet}
-            onEnd={() => endSession(activeWorkoutSession.id)}
           />
 
           <div className="col-span-12 grid min-w-0 gap-4">
@@ -479,16 +480,15 @@ export function WorkoutTab() {
                 key={activeWorkoutSession.id}
                 activeSession={activeWorkoutSession}
                 plan={visibleTemplatePlan}
-                exerciseSuggestions={exerciseSuggestions}
                 formError={formError}
                 onSetSubmit={submitSet}
                 previousPerformance={previousPerformance}
+                previousStatus={olderSessions.status}
                 savingSet={savingSet}
-                lastSavedSet={lastSavedSet?.workout_id === activeWorkoutSession.id ? lastSavedSet : null}
+                lastSavedSet={lastSavedSet}
                 setFormValue={setForm}
                 updateSetForm={(field, value) => {
-                  if (field === 'exercise_selection') { selectExerciseDraft(value); return; }
-                  if (field === 'exercise_commit' || field === 'exercise') { selectExerciseDraft({ exercise: value }); return; }
+                  if (field === 'exercise_selection') { chooseExercise(value); return; }
                   setSetForm((prev) => {
                   if (field === 'is_warmup') {
                     return prefillWorkoutTargets({
@@ -497,7 +497,7 @@ export function WorkoutTab() {
                       set_number: value
                         ? getNextWarmupSetNumber(activeWorkoutSession, prev)
                         : getNextSetNumber(activeWorkoutSession, prev),
-                    }, previousPerformance?.sets);
+                    }, previousPerformance?.sets, { savedSet: getLastWorkingSet(activeWorkoutSession, prev) });
                   }
                   return { ...prev, [field]: value };
                 }); }}
@@ -506,6 +506,7 @@ export function WorkoutTab() {
 
               <TodaySetsLog
                 activeSession={activeWorkoutSession}
+                onSync={syncWorkoutSets}
                 selectedExercise={setForm}
                 beginEdit={beginEdit}
                 deletingSetId={deletingSetId}
@@ -518,7 +519,7 @@ export function WorkoutTab() {
                 setEditingSetId={setEditingSetId}
                 workoutSessionsStatus={workoutSessionsStatus}
               />
-              <button type="button" className="training-end" disabled={Boolean(endingSessionId) || savingSet} onClick={() => endSession(activeWorkoutSession.id)}><Flag size={22} />{t('End Workout')}</button>
+              <button type="button" className="training-end" disabled={Boolean(endingSessionId) || savingSet} onClick={() => endSession(activeWorkoutSession)}><Flag size={22} />{t('End Workout')}</button>
             </div>
 
           </div>
@@ -526,36 +527,22 @@ export function WorkoutTab() {
       ) : (
         <>
           <div className="col-span-12 grid gap-3 xl:grid-cols-[minmax(0,760px)_1fr]">
-            <WorkoutSessionControl
+            <WorkoutStart
               formError={showCustomSession ? '' : formError}
-              activeSession={completionDismissed ? null : activeWorkoutSession}
-              activeWorkoutId={completionDismissed ? null : activeWorkoutId}
-              createWorkoutTemplate={createWorkoutTemplate}
-              createWorkoutTemplateExercise={createWorkoutTemplateExercise}
-              deleteConfirmId={deleteConfirmId}
-              deleteWorkoutTemplate={deleteWorkoutTemplate}
-              deleteWorkoutTemplateExercise={deleteWorkoutTemplateExercise}
-              deletingSessionId={deletingSessionId}
-              onDeleteSession={removeSession}
-              onSelectToday={selectOrStartToday}
+              error={workoutSessionsError}
+              sessions={workoutSessions.filter(session => !session.ended_at)}
+              templates={workoutTemplates}
+              templatesStatus={workoutTemplatesStatus}
+              templatesError={workoutTemplatesError}
+              busy={savingSession || Boolean(startingTemplateId)}
+              startingTemplateId={startingTemplateId}
+              endingSessionId={endingSessionId}
+              onContinue={setActiveWorkoutId}
+              onEnd={endOpenSession}
               onStartFromTemplate={startFromTemplate}
               onSetupTemplate={openTemplateSetup}
-              reorderWorkoutTemplateExercise={reorderWorkoutTemplateExercise}
-              savingSession={savingSession}
-              selectingToday={selectingToday}
-              setActiveWorkoutId={setActiveWorkoutId}
-              setShowCustomSession={setShowCustomSession}
-              showCustomSession={showCustomSession}
-              startingTemplateId={startingTemplateId}
-              today={today}
-              updateWorkoutTemplate={updateWorkoutTemplate}
-              updateWorkoutTemplateExercise={updateWorkoutTemplateExercise}
-              workoutSessions={workoutSessions}
-              workoutSessionsError={workoutSessionsError}
-              workoutSessionsStatus={workoutSessionsStatus}
-              workoutTemplates={workoutTemplates}
-              workoutTemplatesError={workoutTemplatesError}
-              workoutTemplatesStatus={workoutTemplatesStatus}
+              onStartEmpty={() => setShowCustomSession(value => !value)}
+              emptyOpen={showCustomSession}
             />
           </div>
         </>
@@ -578,7 +565,7 @@ export function WorkoutTab() {
   );
 }
 
-function ActiveWorkoutHeader({ activeSession, appearance, ending, onUpdate, onDelete, confirmDelete, deleting, error }) {
+function ActiveWorkoutHeader({ activeSession, appearance, ending, onUpdate, onDelete, onOptionsClosed, confirmDelete, deleting, error }) {
   const [sheet, setSheet] = useState(null);
   const [details, setDetails] = useState({ name: activeSession.name, performed_on: activeSession.performed_on });
   const [busy, setBusy] = useState(false);
@@ -599,7 +586,7 @@ function ActiveWorkoutHeader({ activeSession, appearance, ending, onUpdate, onDe
     <div className="min-w-0 flex-1"><h2>{activeSession.name}</h2><p><span className={ended ? 'status-dot offline' : 'status-dot'} />{t(ended ? 'Session complete' : 'Workout in progress')}</p></div>
     <WorkoutRestTimer session={activeSession} />
     <button type="button" className="training-options" aria-label={t('Workout options')} title={t('Workout options')} disabled={ending} onClick={() => setSheet('options')}><MoreHorizontal size={24} /></button>
-    {sheet === 'options' ? <TrainingSheet title="Workout options" onClose={() => setSheet(null)} requestCloseRef={closeOptions} busy={deleting}>
+    {sheet === 'options' ? <TrainingSheet title="Workout options" onClose={() => { setSheet(null); onOptionsClosed(); }} requestCloseRef={closeOptions} busy={deleting}>
       <button type="button" className="training-row" onClick={() => { setDetails({ name: activeSession.name, performed_on: activeSession.performed_on }); closeOptions.current?.(() => setSheet('edit')); }}><Pencil size={21} /><span>{t('Edit workout details')}</span><ChevronRight size={18} /></button>
       {confirmDelete ? <p className="text-sm text-red-200">{t('This permanently deletes this workout and all its sets.')}</p> : null}
       <button type="button" className="training-row text-red-400" disabled={deleting} onClick={onDelete}><Trash2 size={21} />{t(confirmDelete ? 'Confirm Delete Session' : 'Delete workout')}</button>
@@ -614,139 +601,32 @@ function ActiveWorkoutHeader({ activeSession, appearance, ending, onUpdate, onDe
   </section>;
 }
 
-function WorkoutSessionControl({
-  formError,
-  activeSession,
-  activeWorkoutId,
-  createWorkoutTemplate,
-  createWorkoutTemplateExercise,
-  deleteConfirmId,
-  deleteWorkoutTemplate,
-  deleteWorkoutTemplateExercise,
-  deletingSessionId,
-  onDeleteSession,
-  onSelectToday,
-  onStartFromTemplate,
-  onSetupTemplate,
-  reorderWorkoutTemplateExercise,
-  savingSession,
-  selectingToday,
-  startingTemplateId,
-  today,
-  setActiveWorkoutId,
-  setShowCustomSession,
-  showCustomSession,
-  updateWorkoutTemplate,
-  updateWorkoutTemplateExercise,
-  workoutSessions,
-  workoutSessionsError,
-  workoutSessionsStatus,
-  workoutTemplates,
-  workoutTemplatesError,
-  workoutTemplatesStatus,
-}) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const templateBusy = false;
-  const [dangerOpen, setDangerOpen] = useState(false);
-  const contentOpen = !activeSession || mobileOpen;
-  const Container = activeSession ? Panel : 'section';
-
-  return (
-    <Container className={`h-fit min-w-0 ${activeSession ? '' : 'training-start'}`}>
-      {activeSession ? <PanelHeader
-        eyebrow={t("Workout")}
-        title={activeSession ? t("Session Options") : t("Start Workout")}
-        right={<SourceStatus status={workoutSessionsStatus} />}
-      /> : null}
-      {formError ? <p role="alert" className="px-3 py-2 text-sm text-red-300">{t(formError)}</p> : null}
-      {activeSession ? <button
-        type="button"
-        onClick={() => setMobileOpen((value) => !value)}
-        disabled={templateBusy}
-        aria-expanded={contentOpen}
-        className="flex min-h-11 w-full items-center justify-between border-b border-white/5 px-3 py-2 text-left text-sm text-zinc-300 md:hidden"
-      >
-        <span>{activeSession ? t("Session options") : t("Start workout")}</span>
-        <ChevronDown size={16} className={`text-zinc-500 transition ${contentOpen ? 'rotate-180' : ''}`} />
-      </button> : null}
-      <div className={`${contentOpen ? 'block' : 'hidden'} ${activeSession ? 'space-y-2 p-3' : 'training-start-content'} md:block`}>
-        {activeSession ? <button disabled={templateBusy} className="flex min-h-11 w-full items-center gap-2 border-b border-white/10 text-sm text-zinc-200" onClick={() => setActiveWorkoutId(null)}><Plus size={16} />{t("New session")}</button> : null}
-        {!activeSession ? (
-          <div className="training-start-main">
-            <header className="training-intro">
-              <div className="training-intro-top">
-                <span className="training-intro-icon"><Dumbbell size={30} strokeWidth={2.6} /></span>
-                <h2>{t('Start your workout')}</h2>
-              </div>
-              <p>{t('Choose a template below or start from scratch.')}</p>
-            </header>
-            {workoutSessions.filter((session) => !session.ended_at).map((session) => (
-              <button key={session.id} type="button" onClick={() => setActiveWorkoutId(session.id)} className="flex min-h-11 min-w-0 items-center gap-3 border-y border-white/10 py-3 text-left text-sm text-zinc-200">
-                <History size={18} className="shrink-0" /><span className="min-w-0 break-words">{t('Continue')} {session.name}</span>
-              </button>
-            ))}
-            <TrainingQuickStart templates={workoutTemplates} status={workoutTemplatesStatus} error={workoutTemplatesError}
-              busy={savingSession || Boolean(startingTemplateId)} startingId={startingTemplateId}
-              onStart={onStartFromTemplate} onSetup={onSetupTemplate} />
+function WorkoutStart({ formError, error, sessions, templates, templatesStatus, templatesError, busy, startingTemplateId, endingSessionId, onContinue, onEnd, onStartFromTemplate, onSetupTemplate, onStartEmpty, emptyOpen }) {
+  return <section className="training-start h-fit min-w-0">
+    {formError ? <p role="alert" className="px-3 py-2 text-sm text-red-300">{t(formError)}</p> : null}
+    <div className="training-start-content">
+      <div className="training-start-main">
+        <header className="training-intro">
+          <div className="training-intro-top">
+            <span className="training-intro-icon"><Dumbbell size={30} strokeWidth={2.6} /></span>
+            <h2>{t('Start your workout')}</h2>
           </div>
-        ) : null}
-
-        {!activeSession ? (
-          <button
-            type="button"
-            onClick={() => setShowCustomSession((value) => !value)}
-            disabled={savingSession || Boolean(startingTemplateId)}
-            aria-expanded={showCustomSession}
-            aria-label={t('Start Empty Workout')}
-            aria-description={t('Build your workout as you go')}
-            className="training-empty-card"
-          ><span className="training-empty-icon"><Plus size={27} strokeWidth={1.6} /></span><span className="training-template-copy"><span className="training-template-name">{t("Start empty workout")}</span><span className="training-template-detail">{t('Build your workout as you go')}</span></span><ChevronRight size={20} className="training-template-chevron" aria-hidden="true" /></button>
-        ) : null}
-
-        {activeSession ? (
-          <CollapsedSection
-            open={dangerOpen}
-            setOpen={setDangerOpen}
-            title={t("Danger")}
-          >
-            <button
-              type="button"
-              onClick={() => onDeleteSession(activeSession.id)}
-              disabled={deletingSessionId === activeSession.id}
-              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-md border text-sm font-medium disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/[0.03] disabled:text-zinc-600 ${
-                deleteConfirmId === activeSession.id
-                  ? 'border-red-400/40 bg-red-400/20 text-red-200'
-                  : 'border-red-400/20 bg-red-400/10 text-red-300'
-              }`}
-            >
-              {deletingSessionId === activeSession.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-              {deleteConfirmId === activeSession.id ? t("Confirm Delete Session") : t("Delete Session")}
-            </button>
-          </CollapsedSection>
-        ) : null}
-
-        {workoutSessionsError ? <p className="data-text text-[11px] text-red-300">{t(workoutSessionsError)}</p> : null}
+          <p>{t('Choose a template below or start from scratch.')}</p>
+        </header>
+        {sessions.map(session => <div key={session.id} role="group" aria-label={session.name} className="training-open-workout">
+          <span className="min-w-0 flex-1"><strong>{session.name}</strong><small>{t('Still open')} · {formatDate(session.performed_on)} · {countLabel(session.workout_sets?.length || 0, 'set', 'sets')}</small></span>
+          <button type="button" disabled={busy || Boolean(endingSessionId)} onClick={() => onContinue(session.id)}>{t('Continue')}</button>
+          <button type="button" className="is-end" disabled={busy || Boolean(endingSessionId)} onClick={() => onEnd(session)}>{endingSessionId === session.id ? <Loader2 size={15} className="animate-spin" /> : null}{t('Finish')}</button>
+        </div>)}
+        <TrainingQuickStart templates={templates} status={templatesStatus} error={templatesError}
+          busy={busy} startingId={startingTemplateId} onStart={onStartFromTemplate} onSetup={onSetupTemplate} />
       </div>
-    </Container>
-  );
-}
-
-function CollapsedSection({ children, disabled = false, open, setOpen, title }) {
-  return (
-    <div className="border-t border-white/10">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        disabled={disabled}
-        aria-expanded={open}
-        className="flex min-h-11 w-full items-center justify-between py-3 text-left text-sm font-medium text-zinc-300"
-      >
-        <span>{title}</span>
-        <ChevronDown size={15} className={`text-zinc-500 transition ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open ? <div className="space-y-3 pb-3">{children}</div> : null}
+      <button type="button" onClick={onStartEmpty} disabled={busy} aria-expanded={emptyOpen}
+        aria-label={t('Start Empty Workout')} aria-description={t('Build your workout as you go')} className="training-empty-card"
+      ><span className="training-empty-icon"><Plus size={27} strokeWidth={1.6} /></span><span className="training-template-copy"><span className="training-template-name">{t("Start empty workout")}</span><span className="training-template-detail">{t('Build your workout as you go')}</span></span><ChevronRight size={20} className="training-template-chevron" aria-hidden="true" /></button>
+      {error ? <p className="data-text text-[11px] text-red-300">{t(error)}</p> : null}
     </div>
-  );
+  </section>;
 }
 
 function formatTemplateManagerError(error, fallback) {
@@ -766,6 +646,9 @@ function formatTemplateManagerError(error, fallback) {
   }
   return message || fallback;
 }
+
+const templateExerciseDetails = row => ({ notes: row.notes || '', target_sets: row.target_sets ?? null,
+  target_reps: row.target_reps ?? null, superset_with_next: Boolean(row.superset_with_next) });
 
 function TemplateManager({ onBusyChange, leaveRef, reloadWorkoutTemplates, saveWorkoutTemplateDraft, setup,
   createWorkoutTemplate, createWorkoutTemplateExercise, deleteWorkoutTemplate, workoutTemplates, workoutTemplatesStatus }) {
@@ -787,7 +670,7 @@ function TemplateManager({ onBusyChange, leaveRef, reloadWorkoutTemplates, saveW
   const selected = workoutTemplates.find(row => row.id === editorId);
   const detailsOf = row => ({ name: row.name, notes: row.notes || '', ...normalizeTemplateAppearance(row) });
   const exerciseKey = rows => JSON.stringify(rows.map(row => ({ id: row.id || row.draft_id,
-    exercise: row.exercise, exercise_id: row.exercise_id ?? null, notes: row.notes || '' })));
+    exercise: row.exercise, exercise_id: row.exercise_id ?? null, ...templateExerciseDetails(row) })));
   const editDirty = Boolean(baseline.current && (JSON.stringify(detailsOf(baseline.current)) !== JSON.stringify(detailsOf(editForm))
     || exerciseKey(sortTemplateExercises(baseline.current.workout_template_exercises || [])) !== exerciseKey(editExercises)));
   const dirty = isNew ? Boolean(templateForm.name.trim() || newExercises.length || creationRecovery) : Boolean(editorId && (editDirty || editRecovery));
@@ -859,10 +742,10 @@ function TemplateManager({ onBusyChange, leaveRef, reloadWorkoutTemplates, saveW
       const exercise = progress.exercises[progress.saved];
       const existing = confirmed.find(row => Number(row.exercise_order) === progress.saved + 1);
       if (existing) {
-        if (exerciseIdentityKey(existing) !== exerciseIdentityKey(exercise) || (existing.notes || '') !== (exercise.notes || '')) throw new Error('Template exercises changed. Reopen Manage before retrying.');
+        if (exerciseIdentityKey(existing) !== exerciseIdentityKey(exercise) || JSON.stringify(templateExerciseDetails(existing)) !== JSON.stringify(templateExerciseDetails(exercise))) throw new Error('Template exercises changed. Reopen Manage before retrying.');
       } else {
         const saved = await createWorkoutTemplateExercise({ template_id: progress.template.id, exercise: exercise.exercise,
-          exercise_id: exercise.exercise_id ?? null, notes: exercise.notes || '', exercise_order: progress.saved + 1 });
+          exercise_id: exercise.exercise_id ?? null, ...templateExerciseDetails(exercise), exercise_order: progress.saved + 1 });
         confirmed.push(saved);
       }
       progress.saved++;
@@ -891,6 +774,9 @@ function TemplateManager({ onBusyChange, leaveRef, reloadWorkoutTemplates, saveW
       if (isNew && creationProgress.current) {
         setCreationRecovery(true);
         setError(t(failure.message?.includes('Reopen Manage') ? failure.message : 'Your template was created, but some exercises could not be saved. Retry to finish.'));
+      } else if (!isNew && failure.code === '23505' && !editRecovery) {
+        // A taken name is rejected before anything is written, so keep editing normally.
+        setError(formatTemplateManagerError(failure, 'Template changes were not saved.'));
       } else if (!isNew) {
         setEditRecovery(true);
         setError(t(failure.message?.includes('Reopen Manage') ? failure.message : 'Some changes may already be saved. Retry to finish.'));
@@ -911,7 +797,7 @@ function TemplateManager({ onBusyChange, leaveRef, reloadWorkoutTemplates, saveW
       <div className="training-templates-empty-copy"><h3>{t('Create your first template')}</h3><p>{t('Save a routine to reuse in your next workout.')}</p></div>
       <button type="button" className="training-template-create is-primary" onClick={() => openNew()}><Plus size={18} />{t('Create template')}</button>
     </div> : null}
-    {workoutTemplates.map(template => { const look = normalizeTemplateAppearance(template); return <button type="button" key={template.id} className="training-template-card" style={{ '--template-accent': TEMPLATE_COLORS[look.color_key] }} onClick={() => openExisting(template)}><span className="training-template-icon"><TrainingTemplateIcon iconKey={look.icon_key} size={32} /></span><span className="training-template-copy"><span className="training-template-name">{template.name}</span><span className="training-template-detail">{template.workout_template_exercises?.length || 0}{t(' exercises')}</span></span><ChevronRight size={20} /></button>; })}
+    {workoutTemplates.map(template => { const look = normalizeTemplateAppearance(template); return <button type="button" key={template.id} className="training-template-card" style={{ '--template-accent': TEMPLATE_COLORS[look.color_key] }} onClick={() => openExisting(template)}><span className="training-template-icon"><TrainingTemplateIcon iconKey={look.icon_key} size={32} /></span><span className="training-template-copy"><span className="training-template-name">{template.name}</span><span className="training-template-detail">{countLabel(template.workout_template_exercises?.length || 0, 'exercise', 'exercises')}</span></span><ChevronRight size={20} /></button>; })}
     {workoutTemplates.length > 0 ? <button type="button" className="training-template-create training-template-create-row" onClick={() => openNew()}><Plus size={18} />{t('Create template')}</button> : null}
   </section>;
   return <fieldset key={editorId} disabled={busy} aria-label={t('Workout template management')} className="training-template-manager grid min-w-0 gap-5">
@@ -937,7 +823,7 @@ function TemplateManager({ onBusyChange, leaveRef, reloadWorkoutTemplates, saveW
 }
 
 
-function TargetControl({ label, value, step, onChange, optional = false }) {
+function TargetControl({ label, value, step, onChange, whole = false, optional = false }) {
   const inputId = useId();
   const caretFrame = useRef(null);
   useEffect(() => () => cancelAnimationFrame(caretFrame.current), []);
@@ -954,7 +840,7 @@ function TargetControl({ label, value, step, onChange, optional = false }) {
   };
   return <div className="training-target"><label htmlFor={inputId}>{label}</label><div>
     <button type="button" aria-label={t('Decrease') + ' ' + label} onClick={() => adjust(-1)}><Minus size={19} /></button>
-    <input id={inputId} aria-label={label} inputMode={step === 1 ? 'numeric' : 'decimal'} value={value} placeholder={optional ? '—' : '0'} onPointerUp={moveCaret} onClick={moveCaret} onKeyDown={() => cancelAnimationFrame(caretFrame.current)} onChange={e => onChange(e.target.value)} />
+    <input id={inputId} aria-label={label} inputMode={whole ? 'numeric' : 'decimal'} value={value} placeholder={optional ? '—' : '0'} onPointerUp={moveCaret} onClick={moveCaret} onKeyDown={() => cancelAnimationFrame(caretFrame.current)} onChange={e => onChange(e.target.value)} />
     <button type="button" aria-label={t('Increase') + ' ' + label} onClick={() => adjust(1)}><Plus size={19} /></button>
   </div></div>;
 }
@@ -966,25 +852,31 @@ function RpeSelector({ value, onChange }) {
   </div>{value && !choices.includes(String(value)) ? <p className="mt-2 text-xs text-zinc-400">{t('Previous RPE: {value}. Kept unless changed.',{value})}</p> : null}</fieldset>;
 }
 
-function SetLogger({ activeSession, plan, exerciseSuggestions, formError, onSetSubmit, previousPerformance, savingSet, lastSavedSet, setFormValue, updateSetForm }) {
+function SetLogger({ activeSession, plan, formError, onSetSubmit, previousPerformance, previousStatus, savingSet, lastSavedSet, setFormValue, updateSetForm }) {
   const [options, setOptions] = useState(false);
   const ended = Boolean(activeSession?.ended_at);
   if (ended) return <p className="text-sm text-zinc-400">{t('Edit completed workouts in History.')}</p>;
+  const measure = setMeasure(setFormValue);
+  const planned = plan?.exercises || [];
+  const plannedIndex = planned.findIndex(exercise => normalizeExercise(exercise) === normalizeExercise(setFormValue));
   return <section className="training-logger" aria-label={t('Workout set logger')}>
     <form onSubmit={onSetSubmit} aria-label={t('Log workout set')}>
       <fieldset disabled={savingSet} className="grid min-w-0 gap-3">
-        <ExerciseSelector compact templatePlan={plan?.exercises} exerciseId={setFormValue.exercise_id} suggestions={exerciseSuggestions} value={setFormValue.exercise}
+        <ExerciseSelector compact templatePlan={plan?.exercises} exerciseId={setFormValue.exercise_id} value={setFormValue.exercise}
           onCommit={value => updateSetForm('exercise_selection', value)} />
-        <PreviousPerformanceCard key={exerciseIdentityKey(setFormValue)} performance={previousPerformance} />
-        <div className="grid grid-cols-2 gap-3">
-          <TargetControl label={t(workoutWeightLabel(setFormValue))} value={setFormValue.weight} step={2.5} onChange={v => updateSetForm('weight', v)} />
-          <TargetControl label={t('Reps')} value={setFormValue.reps} step={1} onChange={v => updateSetForm('reps', v)} />
+        <PlannedTarget plan={planned} index={plannedIndex} />
+        <PreviousPerformanceCard key={exerciseIdentityKey(setFormValue)} performance={previousPerformance} status={previousStatus} />
+        <div className={`grid gap-3 ${measure === 'minutes' ? '' : 'grid-cols-2'}`}>
+          {measure === 'minutes' ? null : <TargetControl label={t(workoutWeightLabel(setFormValue))} value={setFormValue.weight} step={2.5} onChange={v => updateSetForm('weight', v)} />}
+          <TargetControl label={t(workoutRepsLabel(setFormValue))} value={setFormValue.reps} step={measure === 'seconds' ? 5 : 1} whole onChange={v => updateSetForm('reps', v)} />
         </div>
-        <label className="training-warmup"><input type="checkbox" checked={setFormValue.is_warmup} onChange={e => updateSetForm('is_warmup', e.target.checked)} />{t('Warmup set')}</label>
-        <button type="button" className="training-row training-surface" onClick={() => setOptions(true)}><Settings2 size={23} />{t('More options')}</button>
+        <div className="training-set-extras">
+          <label className="training-warmup"><input type="checkbox" checked={setFormValue.is_warmup} onChange={e => updateSetForm('is_warmup', e.target.checked)} />{t('Warmup set')}</label>
+          <button type="button" className="training-row training-surface" onClick={() => setOptions(true)}><Settings2 size={20} />{t('More options')}</button>
+        </div>
         <button type="submit" disabled={savingSet || !setFormValue.exercise} className="training-save"><Plus size={25} />{t(savingSet ? 'Saving Set' : 'Save Set')}</button>
         {formError ? <p role="alert" className="text-sm text-red-300">{t(formError)}</p> : null}
-        {lastSavedSet ? <p role="status" className="text-xs text-zinc-400">{t('Saved: ')}{exerciseLabel(lastSavedSet)} · {lastSavedSet.weight}{t(' kg × ')}{lastSavedSet.reps}</p> : null}
+        {lastSavedSet ? <p role="status" className="text-xs text-zinc-400">{t('Saved: ')}{exerciseLabel(lastSavedSet)} · {formatSetResult(lastSavedSet)}{lastSavedSet.pending ? ` · ${t('on this device, waiting to sync')}` : ''}</p> : null}
       </fieldset>
     </form>
     {options ? <TrainingSheet title="More options" onClose={() => setOptions(false)} busy={savingSet}>
@@ -996,10 +888,27 @@ function SetLogger({ activeSession, plan, exerciseSuggestions, formError, onSetS
   </section>;
 }
 
-function PreviousPerformanceCard({ performance }) {
+function PlannedTarget({ plan, index }) {
+  const exercise = plan[index];
+  if (!exercise) return null;
+  const target = formatTemplateTarget(exercise);
+  let first = index, last = index;
+  while (first > 0 && plan[first - 1].superset_with_next) first -= 1;
+  while (last < plan.length - 1 && plan[last].superset_with_next) last += 1;
+  const partners = plan.slice(first, last + 1).filter((_, position) => first + position !== index);
+  if (!target && !partners.length && !exercise.notes?.trim()) return null;
+  return <div className="training-planned" role="note" aria-label={t('Plan for this exercise')}>
+    {target ? <p><span>{t('Target')}</span> <strong>{target}</strong></p> : null}
+    {partners.length ? <p><span>{t('Superset with')}</span> <strong>{partners.map(exerciseLabel).join(', ')}</strong></p> : null}
+    {exercise.notes?.trim() ? <p>{exercise.notes}</p> : null}
+  </div>;
+}
+
+function PreviousPerformanceCard({ performance, status }) {
+  const empty = status === 'loading' ? 'Checking older workouts...' : status === 'error' ? 'Older workouts could not be checked.' : 'No previous sets recorded';
   return <details className="training-last training-surface" role="region" aria-label={t('Last time')}>
     <summary><History size={22} /><span>{t('Last time')}</span><time>{performance ? formatDate(performance.date) : '—'}</time><ChevronDown size={19} /></summary>
-    <div className="px-4 pb-4">{performance ? <><p className="mb-3 text-xs text-zinc-400">{performance.sessionName}</p><HistoricalSets sets={performance.sets} /></> : <p className="text-sm text-zinc-400">{t('No previous sets recorded')}</p>}</div>
+    <div className="px-4 pb-4">{performance ? <><p className="mb-3 text-xs text-zinc-400">{performance.sessionName}</p><HistoricalSets sets={performance.sets} /></> : <p className="text-sm text-zinc-400">{t(empty)}</p>}</div>
   </details>;
 }
 
@@ -1007,14 +916,21 @@ function HistoricalSets({ sets }) {
   return <div className="grid gap-2">{sortSetsForDisplay(sets).map((set) => (
     <div key={set.id} className={`grid min-w-0 grid-cols-[4rem_minmax(0,1fr)_auto] gap-x-2 text-sm ${isWarmupSet(set) ? 'text-zinc-400' : 'text-zinc-100'}`}>
       <span className="data-text whitespace-nowrap">{formatSetLabel(set, sets)}</span>
-      <span className="data-text">{formatNumber(set.weight)}{t(" kg × ")}{set.reps}</span>
+      <span className="data-text">{formatSetResult(set)}</span>
       {parseOptionalDecimal(set.rpe) !== null ? <span className="data-text text-xs text-zinc-400">{t("RPE ")}{formatRpe(set.rpe)}</span> : <span />}
       {set.notes?.trim() ? <p className="col-start-2 col-span-2 whitespace-pre-wrap break-words text-xs text-zinc-400">{set.notes}</p> : null}
     </div>
   ))}</div>;
 }
 
-function WorkoutCompleted({ session, onBack }) {
+function WorkoutCompleted({ session, onBack, onReopen }) {
+  const [reopening, setReopening] = useState(false);
+  const [reopenError, setReopenError] = useState('');
+  const reopen = async () => {
+    if (reopening) return;
+    setReopening(true); setReopenError('');
+    try { await onReopen(); } catch (error) { setReopenError(error.message); setReopening(false); }
+  };
   const { authUser, workoutTemplates, createWorkoutTemplate, createWorkoutTemplateExercise, reloadWorkoutTemplates } = useLifeOS();
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateSaved, setTemplateSaved] = useState(() => readCompletionTemplate(authUser?.id, session.id)?.done === true);
@@ -1073,7 +989,9 @@ function WorkoutCompleted({ session, onBack }) {
     <header className="completion-hero"><span className="completion-success"><Check size={26} strokeWidth={2} /></span>
       <h2>{t('Workout completed!')}</h2><p>{t('Your workout has been saved.')}</p>
     </header>
-    <button type="button" className="completion-back" onClick={onBack} disabled={savingTemplate}><ArrowLeft size={19} />{t('Back to training')}</button>
+    <button type="button" className="completion-back" onClick={onBack} disabled={savingTemplate || reopening}><ArrowLeft size={19} />{t('Back to training')}</button>
+    <button type="button" className="completion-reopen" onClick={reopen} disabled={savingTemplate || reopening}>{reopening ? <Loader2 size={17} className="animate-spin" /> : <RotateCcw size={17} />}{t('Reopen workout')}</button>
+    {reopenError ? <p role="alert" className="text-sm text-red-300">{t(reopenError)}</p> : null}
     <section className="completion-overview" aria-label={t('Workout overview')}>
       <h3>{session.name}</h3><time dateTime={session.ended_at}>{formatDate(Number.isFinite(completed.getTime()) ? localDate(0, completed) : session.performed_on)}</time>
       <dl><div><dt>{t('Exercises')}</dt><dd>{groups.length}</dd></div><div><dt>{t('Recorded sets')}</dt><dd>{count}</dd></div>
@@ -1083,7 +1001,7 @@ function WorkoutCompleted({ session, onBack }) {
     </section>
     <div className="completion-summary"><h3>{t('Workout summary')}</h3>
       {groups.map(([key, sets], index) => <section className="completion-exercise" key={key} aria-label={exerciseLabel(sets[0])}>
-        <header><span>{String(index + 1).padStart(2, '0')}</span><h4>{exerciseLabel(sets[0])}</h4><small>{sets.length} {t(sets.length === 1 ? 'set' : 'sets')}</small></header>
+        <header><span>{String(index + 1).padStart(2, '0')}</span><h4>{exerciseLabel(sets[0])}</h4><small>{countLabel(sets.length, 'set', 'sets')}</small></header>
         <HistoricalSets sets={sets} />
       </section>)}
       {!count ? <p>{t('No sets recorded.')}</p> : null}
@@ -1136,7 +1054,7 @@ function WorkoutHistory({ sessions, activeSession, selectedId, onSelect, onResum
       <div className="min-w-0"><p className="text-xs text-zinc-400">{t("Training in progress")}</p><p className="break-words text-sm text-zinc-100">{activeSession.name}</p></div>
       <button type="button" className="min-h-11 px-3 text-sm text-zinc-200" onClick={onResume}>{t("Resume")}</button>
     </div> : null}
-    {failure ? <div role="alert" className="mb-3 text-sm text-red-300">{failure}<button type="button" className="min-h-11 px-3" onClick={retry}>{t('Retry')}</button></div> : null}
+    {failure ? <div role="alert" className="mb-3 text-sm text-red-300">{t(failure)}<button type="button" className="min-h-11 px-3" onClick={retry}>{t('Retry')}</button></div> : null}
     {selected ? <HistoricalWorkoutDetail key={selected.id} session={selected} onBack={() => { onSelect(null); if (mode !== 'all') filtered.reload(); }} leaveRef={leaveRef} /> : <>
       <div className="training-history-heading"><h2>{t('Recent workouts')}</h2><button type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen(value => !value)}><Settings2 size={17} />{t('Filter')}</button></div>
       {filterOpen ? <div className="training-history-filters">
@@ -1152,9 +1070,9 @@ function WorkoutHistory({ sessions, activeSession, selectedId, onSelect, onResum
       {history.map((session) => <button type="button" key={session.id} onClick={() => open(session.id)} className="grid min-h-20 w-full gap-1 border-b border-white/10 py-4 text-left">
         <time className="text-xs text-zinc-400">{formatDate(session.performed_on)}</time>
         <span className="break-words text-sm font-medium text-zinc-100">{session.name}</span>
-        <span className="text-xs text-zinc-400">{Object.keys(groupSetsByExercise(session.workout_sets ?? [])).length}{t(" exercises · ")}{session.workout_sets?.length ?? 0}{t(" sets")}</span>
+        <span className="text-xs text-zinc-400">{countLabel(Object.keys(groupSetsByExercise(session.workout_sets ?? [])).length, 'exercise', 'exercises')} · {countLabel(session.workout_sets?.length ?? 0, 'set', 'sets')}</span>
       </button>)}
-      {paging?.error && !failure ? <p role="alert" className="text-sm text-red-300">{paging.error}</p> : null}
+      {paging?.error && !failure ? <p role="alert" className="text-sm text-red-300">{t(paging.error)}</p> : null}
       {paging?.hasMore ? <button type="button" className="training-row mt-3" disabled={paging.loading} onClick={loadMore}>{t(paging.loading ? 'Loading...' : 'Load older workouts')}</button> : null}
       {!loading && !history.length && !paging?.hasMore ? <p className="py-4 text-sm text-zinc-400">{t(mode === 'all' ? 'No past workouts yet.' : 'No workouts match this filter.')}</p> : null}
     </>}
@@ -1211,7 +1129,7 @@ function HistoricalWorkoutDetail({session,onBack,leaveRef}) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setFailure(''); setSuccess('');
     try { const result = await operation(); after?.(result); setSuccess(t('Changes saved.')); return true; }
-    catch (error) { setFailure(error.message || t('Changes were not saved.')); return false; }
+    catch (error) { setFailure(t(error.message || 'Changes were not saved.')); return false; }
     finally { lock.current = false; setBusy(false); }
   };
   const guard = row => ({expectedUpdatedAt:row.updated_at,...(row.ended_at ? {expectedEndedAt:row.ended_at} : {})});
@@ -1253,8 +1171,7 @@ function HistoricalWorkoutDetail({session,onBack,leaveRef}) {
     if (form.id && !source) { setFailure(t('This record changed. Refresh History before editing.')); return; }
     run(() => form.id ? updateWorkoutSet(form.id,patch,guard(baseline.source || source)) : createWorkoutSet({
       ...patch,workout_id:session.id,exercise:form.exercise,exercise_id:form.exercise_id,
-      // Backfills use noon UTC on the recorded session date, not today's time.
-      performed_at:`${session.performed_on}T12:00:00.000Z`,
+      performed_at:nextBackfillTime(session,form),
     }),() => { resetForm(); if (addition) setExpanded(normalizeExercise(addition)); setAddition(null); });
   };
   const removeSet = set => {
@@ -1266,13 +1183,13 @@ function HistoricalWorkoutDetail({session,onBack,leaveRef}) {
   const removeExercise = sets => {
     if (!resolveSet()) return;
     setFailure('');
-    setConfirmation({ title:t('Delete exercise?'), message:t('Delete {count} sets from this workout only?',{count:sets.length}), label:t('Delete exercise'),
+    setConfirmation({ title:t('Delete exercise?'), message:t(sets.length === 1 ? 'Delete 1 set from this workout only?' : 'Delete {count} sets from this workout only?',{count:sets.length}), label:t('Delete exercise'),
       action:() => run(() => deleteWorkoutExercise(session.id, session.ended_at, sets),() => {resetForm();setExpanded(null);}) });
   };
   const setEditor = form ? <form aria-label={t('Historical set editor')} onSubmit={saveSet} className="history-set-editor">
     <fieldset disabled={busy}>
-      <label>{t('Weight (kg)')}<input inputMode="decimal" aria-label={t('Weight (kg)')} value={form.weight} onChange={event => setForm(value => ({ ...value, weight: event.target.value }))} /></label>
-      <label>{t('Reps')}<input inputMode="numeric" value={form.reps} onChange={event => setForm(value => ({ ...value, reps: event.target.value }))} /></label>
+      {setMeasure(form) === 'minutes' ? null : <label>{t('Weight (kg)')}<input inputMode="decimal" aria-label={t('Weight (kg)')} value={form.weight} onChange={event => setForm(value => ({ ...value, weight: event.target.value }))} /></label>}
+      <label>{t(workoutRepsLabel(form))}<input inputMode="numeric" value={form.reps} onChange={event => setForm(value => ({ ...value, reps: event.target.value }))} /></label>
       <label className="history-warmup"><input type="checkbox" checked={form.is_warmup} onChange={event => setForm(value => ({ ...value, is_warmup: event.target.checked }))} />{t('Warmup')}</label>
       <label>RPE<select value={form.rpe} onChange={event => setForm(value => ({ ...value, rpe: event.target.value }))}>
         <option value="">{t('None')}</option>
@@ -1309,18 +1226,19 @@ function HistoricalWorkoutDetail({session,onBack,leaveRef}) {
     </div>
     {failure && !confirmation ? <p role="alert" className="history-error">{failure}</p> : null}
     {busy ? <p role="status" className="history-feedback">{t('Saving...')}</p> : success ? <p role="status" className="history-feedback">{success}</p> : null}
-    <div className="history-exercises-heading"><h3>{t('Exercises')}</h3><span>{groups.length} {t('exercises')}</span></div>
+    <div className="history-exercises-heading"><h3>{t('Exercises')}</h3><span>{countLabel(groups.length, 'exercise', 'exercises')}</span></div>
     <div className="history-exercises">{groups.map(([key,sets],index) => {
       const open = expanded === key;
       return <section key={key} aria-label={exerciseLabel(sets[0])} className="history-exercise" data-open={open}>
         <button type="button" className="history-exercise-summary" disabled={busy} aria-expanded={open} aria-label={(editing ? t('Edit') : t('Show')) + ' ' + exerciseLabel(sets[0])} onClick={() => toggleExercise(key)}>
           <span className="history-exercise-number">{String(index+1).padStart(2,'0')}</span>
-          <span className="history-exercise-copy"><strong>{exerciseLabel(sets[0])}</strong><span>{sets.length} {t(sets.length === 1 ? 'set' : 'sets')}</span></span>
+          <span className="history-exercise-copy"><strong>{exerciseLabel(sets[0])}</strong><span>{countLabel(sets.length, 'set', 'sets')}</span></span>
           <ChevronDown size={19} className={open ? 'history-chevron-open' : ''} />
         </button>
         {open ? <div className="history-exercise-content">{sortSetsForDisplay(sets).map(set => <div key={set.id} className="history-set" data-editing={form?.id === set.id}>
           <div className="history-set-row">
-            <span className="history-set-label">{formatSetLabel(set,sets)}</span><strong>{formatNumber(set.weight)}{t(' kg × ')}{set.reps}</strong>
+            <span className="history-set-label">{formatSetLabel(set,sets)}</span><strong>{formatSetResult(set)}</strong>
+            {set.pending ? <PendingMark set={set} /> : null}
             {set.rpe != null ? <span className="history-set-rpe">RPE {formatRpe(set.rpe)}</span> : null}
             {editing ? <span className="history-set-tools"><button type="button" disabled={busy} aria-label={t('Edit set')+' '+set.id} onClick={() => startSet(sets[0],set)}><Pencil size={15} /></button><button type="button" disabled={busy} className="history-set-delete" aria-label={t('Delete set')+' '+set.id} onClick={() => removeSet(set)}><Trash2 size={15} /></button></span> : null}
           </div>
@@ -1360,45 +1278,49 @@ function TodaySetsLog({
   savingEditId,
   setEditForm,
   setEditingSetId,
+  onSync,
   workoutSessionsStatus,
 }) {
+  const waiting = (activeSession?.workout_sets ?? []).filter(set => set.pending);
+  const problem = waiting.find(set => set.sync_error);
   const activeSets = (activeSession?.workout_sets ?? []).filter(set => normalizeExercise(set) === normalizeExercise(selectedExercise));
   const groupedActiveSets = groupSetsByExercise(activeSets);
   const sessionsInitialLoading = workoutSessionsStatus === 'loading' && !activeSession;
 
   return (
     <section className="training-logged training-surface" aria-label={t('Sets logged')}>
-      <header><h2>{t('Sets logged')}</h2><span>{activeSets.length} {t('sets')}</span></header>
-      <div className="space-y-3 p-3">
+      <header><h2>{t('Sets logged')}</h2><span>{countLabel(activeSets.length, 'set', 'sets')}</span></header>
+      {waiting.length ? <div className="training-sync" role="status">
+        <CloudOff size={17} /><span className="min-w-0 flex-1">{problem ? `${t('The server did not accept a set. Edit or delete it, then sync again.')} (${exerciseLabel(problem)})`
+          : t(waiting.length === 1 ? '1 set is saved on this device and will sync when you are online.' : '{count} sets are saved on this device and will sync when you are online.', { count: waiting.length })}</span>
+        <button type="button" onClick={() => onSync()}>{t('Sync now')}</button>
+      </div> : null}
+      {activeSession && !activeSets.length ? null : <div className="space-y-3 p-3">
         {sessionsInitialLoading ? (
           <LoadingCard label={t("Loading workout sessions")} />
         ) : activeSession ? (
-          Object.keys(groupedActiveSets).length ? (
-            Object.entries(groupedActiveSets).map(([exercise, sets]) => (
-              <ExerciseSetGroup
-                key={exercise}
-                beginEdit={beginEdit}
-                deletingSetId={deletingSetId}
-                editForm={editForm}
-                editingSetId={editingSetId}
-                exercise={exercise}
-                onDeleteSet={onDeleteSet}
-                onSaveEdit={onSaveEdit}
-                savingEditId={savingEditId}
-                session={activeSession}
-                setEditForm={setEditForm}
-                setEditingSetId={setEditingSetId}
-                sets={sets}
-              />
-            ))
-          ) : (
-            <p className="rounded-md border border-white/5 bg-black/25 p-3 text-sm text-zinc-500">{t("No sets logged in this session.")}</p>
-          )
+          Object.entries(groupedActiveSets).map(([exercise, sets]) => (
+            <ExerciseSetGroup
+              key={exercise}
+              beginEdit={beginEdit}
+              deletingSetId={deletingSetId}
+              editForm={editForm}
+              editingSetId={editingSetId}
+              exercise={exercise}
+              onDeleteSet={onDeleteSet}
+              onSaveEdit={onSaveEdit}
+              savingEditId={savingEditId}
+              session={activeSession}
+              setEditForm={setEditForm}
+              setEditingSetId={setEditingSetId}
+              sets={sets}
+            />
+          ))
         ) : (
           <p className="rounded-md border border-white/5 bg-black/25 p-3 text-sm text-zinc-500">{t("No active session selected.")}</p>
         )}
 
-      </div>
+      </div>}
     </section>
   );
 }
@@ -1450,7 +1372,8 @@ function ExerciseSetGroup({
               </span>
               <div className="min-w-0">
                 <div className="flex min-w-0 flex-wrap items-center gap-1">
-                  <p className="text-sm font-semibold text-zinc-100">{formatNumber(set.weight)}{t(" kg × ")}{set.reps}</p>
+                  <p className="text-sm font-semibold text-zinc-100">{formatSetResult(set)}</p>
+                  {set.pending ? <PendingMark set={set} /> : null}
                 </div>
                 {set.rpe != null ? <p className="data-text text-[10px] text-zinc-400">{t("RPE ")}{formatRpe(set.rpe)}</p> : null}
                 {set.notes ? <p className="mt-0.5 break-words text-[11px] text-zinc-500">{set.notes}</p> : null}
@@ -1481,8 +1404,8 @@ function EditSetRow({ editForm, loading, onCancel, onSave, session, setEditForm 
     <div role="group" aria-label={t("Edit workout set")} className="grid grid-cols-2 gap-3 rounded border border-white/20 bg-white/[0.02] p-3 sm:grid-cols-3">
       <CompactField label={t("Exercise")} value={editForm.exercise} onChange={(value) => update('exercise', value)} />
       <WarmupToggle checked={Boolean(editForm.is_warmup)} onChange={updateWarmup} compact />
-      <CompactField label={t("Weight")} inputMode="decimal" value={editForm.weight} suffix="kg" onChange={(value) => update('weight', value)} />
-      <CompactField label={t("Reps")} inputMode="numeric" value={editForm.reps} onChange={(value) => update('reps', value)} />
+      {setMeasure(editForm) === 'minutes' ? null : <CompactField label={t("Weight")} inputMode="decimal" value={editForm.weight} suffix="kg" onChange={(value) => update('weight', value)} />}
+      <CompactField label={t(workoutRepsLabel(editForm))} inputMode="numeric" value={editForm.reps} onChange={(value) => update('reps', value)} />
       <RpeSelector value={editForm.rpe} onChange={value => update('rpe',value)} />
       <CompactField label={t("Notes")} value={editForm.notes} onChange={(value) => update('notes', value)} />
       <div className="flex items-end gap-1">
@@ -1493,91 +1416,9 @@ function EditSetRow({ editForm, loading, onCancel, onSave, session, setEditForm 
   );
 }
 
-function ExerciseAutocomplete({ onChange, onCommit, suggestions, value }) {
-  const [open, setOpen] = useState(false);
-  const inputRef = useRef(null);
-  const suggestionsRef = useRef(null);
-  const suggestionsId = useId();
-  const normalizedValue = normalizeExercise(value);
-  const visibleSuggestions = suggestions
-    .filter((exercise) => !normalizedValue || normalizeExercise(exercise).includes(normalizedValue))
-    .filter((exercise) => normalizeExercise(exercise) !== normalizedValue)
-    .slice(0, 8);
-
-  const dismiss = () => {
-    inputRef.current?.focus();
-    setOpen(false);
-  };
-  const moveSuggestionFocus = (event, index) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      dismiss();
-      return;
-    }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    const buttons = suggestionsRef.current?.querySelectorAll('button');
-    if (!buttons?.length) return;
-    event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-      : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
-    buttons[next]?.focus();
-  };
-
-  return (
-    <div className="relative min-w-0" onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-    }}>
-      <label className="block rounded border border-white/15 bg-[#14171b] px-2 py-1.5 focus-within:border-zinc-400">
-        <span className="text-[10px] uppercase tracking-wider text-zinc-500">{t("Exercise")}</span>
-        <input
-          ref={inputRef}
-          type="text"
-          value={value}
-          autoComplete="off"
-          onFocus={() => setOpen(true)}
-          aria-controls={open && visibleSuggestions.length ? suggestionsId : undefined}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              onCommit?.(value);
-              setOpen(false);
-            } else if (event.key === 'Tab') {
-              onCommit?.(value);
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              setOpen(false);
-            } else if (open && visibleSuggestions.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
-              moveSuggestionFocus(event, event.key === 'ArrowDown' ? -1 : 0);
-            }
-          }}
-          onChange={(event) => {
-            onChange(event.target.value);
-            setOpen(true);
-          }}
-          className="data-text mt-1 w-full min-w-0 bg-transparent text-base font-semibold text-zinc-100 outline-none"
-        />
-      </label>
-      {open && visibleSuggestions.length ? (
-        <div ref={suggestionsRef} id={suggestionsId} role="group" aria-label={t("Exercise suggestions")} className="absolute inset-x-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded border border-white/20 bg-[#14171b] p-1 shadow-xl">
-          {visibleSuggestions.map((exercise, index) => (
-            <button
-              key={normalizeExercise(exercise)}
-              type="button"
-              onKeyDown={(event) => moveSuggestionFocus(event, index)}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                (onCommit || onChange)(exercise);
-                dismiss();
-              }}
-              className="block min-h-11 w-full rounded px-3 py-3 text-left text-sm text-zinc-200 hover:bg-white/5 focus-visible:bg-white/5"
-            >
-              {exercise}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
+function PendingMark({ set }) {
+  const label = t(set.sync_error ? 'Not accepted by the server' : 'Waiting to sync');
+  return <span className="training-pending" data-error={Boolean(set.sync_error)} title={label}><CloudOff size={13} aria-hidden="true" /><span className="sr-only">{label}</span></span>;
 }
 
 function WarmupToggle({ checked, compact = false, onChange }) {
@@ -1656,20 +1497,6 @@ function LoadingCard({ label }) {
   );
 }
 
-function SourceStatus({ status }) {
-  const label = status === 'loading' ? 'SYNCING' : status === 'error' ? 'ERROR' : 'LIVE';
-  const tone = status === 'error'
-    ? 'border-red-400/20 bg-red-400/10 text-red-300'
-    : 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300';
-
-  return (
-    <span className={`data-text inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] ${tone}`}>
-      <Database size={12} />
-      {t(label)}
-    </span>
-  );
-}
-
 function sortSetsForExerciseOrder(sets = []) {
   return sets.slice().sort((a, b) => {
     const aTime = new Date(a.performed_at ?? a.created_at ?? 0).getTime();
@@ -1696,7 +1523,7 @@ function compareSetsForDisplay(a, b) {
 
 function groupSetsByExercise(sets) {
   return sortSetsForExerciseOrder(sets).reduce((groups, set) => {
-    const key = normalizeExercise(set) || 'Unknown Exercise';
+    const key = normalizeExercise(set) || 'unknown';
     groups[key] = groups[key] ?? [];
     groups[key].push(set);
     groups[key].sort(compareSetsForDisplay);
@@ -1731,28 +1558,8 @@ function buildPersistedTemplatePlan(session) {
   };
 }
 
-function buildExerciseSuggestions(activeSession, templates, sessions) {
-  const candidates = [
-    ...(Array.isArray(activeSession?.template_snapshot)
-      ? activeSession.template_snapshot
-      : []),
-    ...templates.flatMap((template) =>
-      (template.workout_template_exercises ?? []),
-    ),
-    ...sessions.flatMap((session) => (session.workout_sets ?? [])),
-  ];
-
-  const seen = new Set();
-  return candidates.filter((exercise) => {
-    const key = normalizeExercise(exercise);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 function getUniqueSessionName(sourceName, todaysSessions) {
-  const baseName = sourceName?.trim() || 'Today Workout';
+  const baseName = sourceName?.trim() || t('Workout');
   const existingNames = new Set(todaysSessions.map((session) => session.name));
   if (!existingNames.has(baseName)) return baseName;
 
@@ -1780,6 +1587,25 @@ function resolveEditSetNumber(form, session, setId) {
     && !hasSetNumberConflict(session, form, parsed, false, setId)
     ? parsed
     : getNextSetNumber(session, form, setId);
+}
+
+function getLastWorkingSet(session, exercise) {
+  const key = normalizeExercise(exercise);
+  return key ? sortSetsForExerciseOrder(session?.workout_sets).filter(set => !isWarmupSet(set) && normalizeExercise(set) === key).at(-1) || null : null;
+}
+
+function getPlannedExercise(session, exercise) {
+  const key = normalizeExercise(exercise);
+  return key && Array.isArray(session?.template_snapshot) ? session.template_snapshot.find(row => normalizeExercise(row) === key) || null : null;
+}
+
+// A set added later belongs right after the last one of its exercise, or at the
+// end of the workout, so it never changes the order the exercises were done in.
+function nextBackfillTime(session, exercise) {
+  const sets = session.workout_sets || [];
+  const own = sets.filter(set => normalizeExercise(set) === normalizeExercise(exercise));
+  const times = (own.length ? own : sets).map(set => Date.parse(set.performed_at)).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times) + 1000).toISOString() : `${session.performed_on}T12:00:00.000Z`;
 }
 
 function getNextSetNumber(session, exercise, excludeSetId = null) {
@@ -1817,117 +1643,6 @@ function hasSetNumberConflict(session, exercise, setNumber, isWarmup, excludeSet
   );
 }
 
-function getSessionExerciseSummary(session, exercise) {
-  const key = normalizeExercise(exercise);
-  const sets = (session?.workout_sets ?? [])
-    .filter((set) => !isWarmupSet(set) && normalizeExercise(set) === key)
-    .map(normalizeSet)
-    .sort((a, b) => parseInteger(a.set_number) - parseInteger(b.set_number));
-  return {
-    sets,
-    totalVolume: sets.reduce((total, set) => total + set.volume, 0),
-    lastSet: sets[sets.length - 1] ?? null,
-  };
-}
-
-function getSessionExerciseVolume(session, exercise) {
-  return getSessionExerciseSummary(session, exercise).totalVolume;
-}
-
-function getSessionVolume(session) {
-  return (session?.workout_sets ?? [])
-    .filter((set) => !isWarmupSet(set))
-    .reduce((total, set) => total + parseDecimal(set.weight) * parseInteger(set.reps), 0);
-}
-
-function getSessionSetCounts(session) {
-  const sets = session?.workout_sets ?? [];
-  return {
-    working: sets.filter((set) => !isWarmupSet(set)).length,
-    warmup: sets.filter(isWarmupSet).length,
-  };
-}
-
-function buildExerciseAnalytics(sessions) {
-  const map = {};
-
-  sessions
-    .slice()
-    .sort(compareSessionsAscending)
-    .forEach((session) => {
-      const groupedSets = {};
-      (session.workout_sets ?? []).filter((set) => !isWarmupSet(set)).forEach((set) => {
-        const key = normalizeExercise(set);
-        if (!key) return;
-        groupedSets[key] = groupedSets[key] ?? [];
-        groupedSets[key].push(set);
-      });
-
-      Object.entries(groupedSets).forEach(([key, sets]) => {
-        const normalizedSets = sets.map(normalizeSet);
-        const totalVolume = normalizedSets.reduce((total, set) => total + set.volume, 0);
-        const bestVolumeSet = normalizedSets.reduce((best, set) => (set.volume > best.volume ? set : best), normalizedSets[0]);
-        const heaviestSet = normalizedSets.reduce((best, set) => (set.weight > best.weight ? set : best), normalizedSets[0]);
-        const bestEstimated1Rm = normalizedSets.reduce(
-          (best, set) => (set.estimated1Rm > best.estimated1Rm ? set : best),
-          normalizedSets[0],
-        );
-        const last = normalizedSets.slice().sort((a, b) => new Date(b.performed_at) - new Date(a.performed_at))[0];
-
-        map[key] = map[key] ?? {
-          key,
-          name: sets[0].exercise,
-          sessions: [],
-          totalSets: 0,
-          totalVolume: 0,
-          bestVolumeSet,
-          heaviestSet,
-          bestEstimated1Rm,
-          maxWeight: 0,
-          maxReps: 0,
-          maxSetVolume: 0,
-          maxSessionVolume: 0,
-          maxEstimated1Rm: 0,
-          peakSessionVolume: 1,
-          peakEstimated1Rm: 1,
-        };
-
-        map[key].sessions.push({
-          sessionId: session.id,
-          sessionName: session.name,
-          date: session.performed_on,
-          startedAt: session.started_at,
-          sets: normalizedSets,
-          last,
-          bestVolumeSet,
-          bestSet: bestVolumeSet,
-          heaviestSet,
-          bestEstimated1Rm,
-          totalVolume,
-        });
-        map[key].totalSets += normalizedSets.length;
-        map[key].totalVolume += totalVolume;
-        map[key].bestVolumeSet = bestVolumeSet.volume > map[key].bestVolumeSet.volume ? bestVolumeSet : map[key].bestVolumeSet;
-        map[key].bestSet = map[key].bestVolumeSet;
-        map[key].heaviestSet = heaviestSet.weight > map[key].heaviestSet.weight ? heaviestSet : map[key].heaviestSet;
-        map[key].bestEstimated1Rm =
-          bestEstimated1Rm.estimated1Rm > map[key].bestEstimated1Rm.estimated1Rm
-            ? bestEstimated1Rm
-            : map[key].bestEstimated1Rm;
-        map[key].maxWeight = Math.max(map[key].maxWeight, ...normalizedSets.map((set) => set.weight));
-        map[key].maxReps = Math.max(map[key].maxReps, ...normalizedSets.map((set) => set.reps));
-        map[key].maxSetVolume = Math.max(map[key].maxSetVolume, ...normalizedSets.map((set) => set.volume));
-        map[key].maxSessionVolume = Math.max(map[key].maxSessionVolume, totalVolume);
-        map[key].maxEstimated1Rm = Math.max(map[key].maxEstimated1Rm, ...normalizedSets.map((set) => set.estimated1Rm));
-        map[key].peakSessionVolume = Math.max(map[key].peakSessionVolume, totalVolume);
-        map[key].peakEstimated1Rm = Math.max(map[key].peakEstimated1Rm, bestEstimated1Rm.estimated1Rm);
-      });
-    });
-
-  const exercises = Object.values(map).sort((a, b) => a.name.localeCompare(b.name));
-  return { byExercise: map, exercises };
-}
-
 function getPreviousPerformance(sessions, activeSession, exercise) {
   const key = normalizeExercise(exercise);
   if (!key || !activeSession) return null;
@@ -1948,35 +1663,6 @@ function getPreviousPerformance(sessions, activeSession, exercise) {
     sessionName: previousSession.name,
     date: previousSession.performed_on,
     sets,
-  };
-}
-
-function getExerciseAnalyticsBeforeSession(sessions, activeSession, exercise) {
-  const key = normalizeExercise(exercise);
-  if (!key || !activeSession) return null;
-  const priorSessions = sessions
-    .filter((session) => session.id !== activeSession.id)
-    .filter((session) => compareSessionPosition(session, activeSession) < 0)
-    .map((session) => ({
-      ...session,
-      workout_sets: (session.workout_sets ?? []).filter((set) => !isWarmupSet(set) && normalizeExercise(set) === key),
-    }));
-  return buildExerciseAnalytics(priorSessions).byExercise[key] ?? null;
-}
-
-function detectPrs(set, analytics, sessionExerciseVolume = 0, includeSessionVolume = false) {
-  const weight = parseDecimal(set.weight);
-  const reps = parseInteger(set.reps);
-  if (isWarmupSet(set) || !analytics || !set.exercise || !Number.isFinite(weight) || !Number.isFinite(reps)) {
-    return { setVolume: false, sessionVolume: false, weight: false, reps: false };
-  }
-
-  const volume = weight * reps;
-  return {
-    setVolume: volume > analytics.maxSetVolume,
-    sessionVolume: includeSessionVolume && Number(sessionExerciseVolume) > analytics.maxSessionVolume,
-    weight: weight > analytics.maxWeight,
-    reps: reps > analytics.maxReps,
   };
 }
 
@@ -2056,17 +1742,6 @@ function formatRpe(value) {
   return parsed === null || !Number.isFinite(parsed) ? '--' : formatNumber(parsed);
 }
 
-function formatNumber(value) {
-  return Number(value).toLocaleString(getLocale(), {
-    maximumFractionDigits: 1,
-    minimumFractionDigits: Number.isInteger(Number(value)) ? 0 : 1,
-  });
-}
-
-function compareSessionsAscending(a, b) {
-  return compareSessionPosition(a, b);
-}
-
 function compareSessionsDescending(a, b) {
   return compareSessionPosition(b, a);
 }
@@ -2080,8 +1755,10 @@ function compareSessionPosition(a, b) {
   return String(a.id).localeCompare(String(b.id));
 }
 
+// Blank means "no added load" only where load is optional; elsewhere it is a missing answer.
 function parseSetWeight(form) {
-  return !String(form.weight ?? '').trim() && resolveExercise(form)?.uses_external_load === false ? 0 : parseDecimal(form.weight);
+  if (String(form.weight ?? '').trim()) return parseDecimal(form.weight);
+  return resolveExercise(form)?.uses_external_load === false ? 0 : null;
 }
 
 function validateSetForm(form, activeWorkoutSession) {
@@ -2095,8 +1772,9 @@ function validateSetForm(form, activeWorkoutSession) {
   if (typeof form.is_warmup !== 'boolean') return 'Warmup must be true or false.';
   if (!Number.isFinite(setNumber) || setNumber <= 0) return 'Set number must be greater than 0.';
   if (!form.is_warmup && setNumber >= WARMUP_SET_NUMBER_OFFSET) return 'Working set number is invalid.';
+  if (weight === null) return 'Enter a weight. Use 0 if there was none.';
   if (!Number.isFinite(weight) || weight < 0) return 'Weight must be 0 or greater.';
-  if (!Number.isInteger(reps) || reps <= 0) return 'Reps must be a positive whole number.';
+  if (!Number.isInteger(reps) || reps <= 0) return isDurationMeasure(setMeasure(form)) ? 'Time must be a whole number greater than 0.' : 'Reps must be a positive whole number.';
   if (rpe !== null && (!Number.isFinite(rpe) || rpe < 0 || rpe > 10)) return 'RPE must be between 0 and 10.';
   return '';
 }

@@ -153,6 +153,10 @@ export function createWorkoutRestCoordinator({ userId, workoutId, adapter }) {
     updatePreferences,
     setNotifications: enabled => notifications(enabled, 'setNotifications'),
     reconnectNotifications: () => notifications(true, 'reconnectNotifications'),
+    adjustTimer: seconds => mutate('adjustTimer', async () => {
+      const timer = await adapter.adjust(workoutId, seconds, userId, { isCurrent });
+      return timer ? { timer } : {};
+    }, Number.isInteger(seconds) && seconds !== 0 && Math.abs(seconds) <= 300),
     cancelTimer: () => mutate('cancelTimer', async () => {
       await adapter.cancel(workoutId, userId, { isCurrent });
       return { timer: null };

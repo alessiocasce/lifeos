@@ -8,7 +8,8 @@ import { avatarCache } from '../utils/avatarCache';
 import { isValidTabId, pathToTab, tabFromCurrentPath, tabToPath } from '../utils/tabRoutes';
 import { localDate } from '../utils/date';
 import { normalizeHygieneObject } from '../utils/habits';
-import { chooseWorkoutSession, clearTrainingUser, clearWorkoutDraft, readTrainingWorkspace, shouldResumeTraining, writeTrainingWorkspace } from '../utils/workoutContinuity';
+import { dropWorkoutOutbox, failOutbox, friendlyWorkoutError, hasPendingSets, isNetworkError, overlayOutbox, queueOutbox, readOutbox, settleOutbox, withTimeout } from '../utils/workoutOutbox';
+import { chooseWorkoutSession, clearTrainingUser, clearWorkoutDraft, isForgottenWorkout, readTrainingWorkspace, shouldResumeTraining, writeTrainingWorkspace } from '../utils/workoutContinuity';
 import {
   authApi,
   aiActionLogApi,
@@ -33,6 +34,12 @@ import {
 
 const LifeOSContext = createContext(null);
 const today = () => localDate();
+const SET_SAVE_TIMEOUT_MS = 14000;
+const OUTBOX_RETRY_MS = 30000;
+const WORKOUT_ACTIONS = ['createWorkoutSession', 'updateWorkoutSession', 'endWorkoutSession', 'deleteWorkoutSession',
+  'createWorkoutSet', 'updateWorkoutSet', 'deleteWorkoutSet', 'deleteWorkoutExercise', 'saveWorkoutTemplateDraft',
+  'createWorkoutTemplate', 'updateWorkoutTemplate', 'deleteWorkoutTemplate', 'createWorkoutTemplateExercise',
+  'updateWorkoutTemplateExercise', 'deleteWorkoutTemplateExercise', 'reorderWorkoutTemplateExercise'];
 
 export function LifeOSProvider({ children }) {
   const [activeTab, setActiveTabState] = useState(() => tabFromCurrentPath());
@@ -43,7 +50,20 @@ export function LifeOSProvider({ children }) {
   useEffect(() => { setLanguage(userSettings.preferences.language); }, [authUser?.id, userSettings.preferences.language]);
   const [authStatus, setAuthStatus] = useState(isSupabaseConfigured ? 'loading' : 'not-configured');
   const [authError, setAuthError] = useState('');
-  const [workoutSessions, setWorkoutSessions] = useState([]);
+  const [serverWorkoutSessions, setWorkoutSessions] = useState([]);
+  const [outbox, setOutbox] = useState([]);
+  // Sets still waiting for the server are drawn over the server's rows, never mixed into them.
+  const workoutSessions = useMemo(() => {
+    const waiting = new Set(outbox.map(entry => entry.workout_id));
+    return overlayOutbox(serverWorkoutSessions, outbox).map(session => waiting.has(session.id)
+      ? { ...session, workout_sets: sortWorkoutSets(session.workout_sets) } : session);
+  }, [serverWorkoutSessions, outbox]);
+  const workoutJournal = useRef([]);
+  const continuedWorkoutId = useRef(null);
+  // Opening a forgotten workout on purpose keeps it selected through refreshes.
+  const selectWorkout = useCallback((id) => { continuedWorkoutId.current = id; setActiveWorkoutId(id); }, []);
+  const flushingOutbox = useRef(null);
+  const unresolvedSetSave = useRef(null);
   const [activeWorkoutId, setActiveWorkoutId] = useState(null);
   const [workoutSessionsStatus, setWorkoutSessionsStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [workoutSessionsError, setWorkoutSessionsError] = useState('');
@@ -56,6 +76,14 @@ export function LifeOSProvider({ children }) {
       setWorkoutSessions(previous => previous.some(session => session.id === id) ? previous : [...previous, row]);
     }
   }, [authUser?.id]);
+  // Changes made while a refresh is in flight are replayed over its older rows,
+  // so a refresh can never erase something that was just saved. Keep every
+  // change idempotent: the refreshed rows may already contain it.
+  const changeWorkouts = useCallback((change) => {
+    if (historyPaging.current.loading) workoutJournal.current.push(change);
+    setWorkoutSessions(change);
+  }, []);
+  const replayWorkoutChanges = useCallback(rows => workoutJournal.current.reduce((current, change) => change(current), rows), []);
   const [workoutTemplates, setWorkoutTemplates] = useState([]);
   const [workoutTemplatesStatus, setWorkoutTemplatesStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [workoutTemplatesError, setWorkoutTemplatesError] = useState('');
@@ -158,6 +186,10 @@ export function LifeOSProvider({ children }) {
     setWorkoutHistory({ hasMore: false, loading: false, error: '' });
     pinnedHistoryWorkout.current = null;
     setWorkoutSessions([]);
+    setOutbox([]);
+    workoutJournal.current = [];
+    unresolvedSetSave.current = null;
+    continuedWorkoutId.current = null;
     setActiveWorkoutId(null);
     setWorkoutSessionsError('');
     setWorkoutSessionsStatus(status);
@@ -286,6 +318,7 @@ export function LifeOSProvider({ children }) {
     setWorkoutSessionsError('');
     const generation = ++historyPaging.current.generation;
     historyPaging.current.loading = true;
+    workoutJournal.current = [];
     setWorkoutHistory(previous => ({ ...previous, loading: true, error: '' }));
     try {
       let page;
@@ -304,10 +337,11 @@ export function LifeOSProvider({ children }) {
         if (lastAuthUserId.current !== authUser.id || generation !== historyPaging.current.generation) return;
         if (saved) rows.push(saved);
       }
+      rows = replayWorkoutChanges(rows);
       historyPaging.current = { ...historyPaging.current, cursor: page.cursor, hasMore: page.hasMore, loading: false };
       setWorkoutHistory({ hasMore: page.hasMore, loading: false, error: '' });
       setWorkoutSessions(rows ?? []);
-      setActiveWorkoutId((currentId) => chooseWorkoutSession(rows, currentId, workspace, today()));
+      setActiveWorkoutId((currentId) => chooseWorkoutSession(overlayOutbox(rows, readOutbox(authUser.id)), currentId, workspace, today(), { continuedId: continuedWorkoutId.current }));
       if (workspaceRestoredFor.current !== authUser.id) {
         if (shouldResumeTraining({ pathname: window.location.pathname, workspace, sessions: rows, userNavigated: userNavigatedRef.current })) {
           setActiveTabState('workout');
@@ -323,30 +357,95 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       if (lastAuthUserId.current !== authUser.id || generation !== historyPaging.current.generation) return;
       historyPaging.current.loading = false;
-      setWorkoutHistory(previous => ({ ...previous, loading: false, error: error.message }));
-      setWorkoutSessionsError(error.message || 'Failed to load workout sessions.');
+      const message = friendlyWorkoutError(error).message;
+      setWorkoutHistory(previous => ({ ...previous, loading: false, error: message }));
+      setWorkoutSessionsError(message || 'Failed to load workout sessions.');
       setWorkoutSessionsStatus('error');
     }
-  }, [authUser]);
+  }, [authUser, replayWorkoutChanges]);
 
   const loadMoreWorkoutSessions = useCallback(async () => {
     const paging = historyPaging.current;
     if (!authUser || paging.loading || !paging.hasMore) return;
     paging.loading = true;
+    workoutJournal.current = [];
     const generation = paging.generation;
     setWorkoutHistory(previous => ({ ...previous, loading: true, error: '' }));
     try {
       const page = await workoutApi.page(paging.cursor);
       if (lastAuthUserId.current !== authUser.id || generation !== historyPaging.current.generation) return;
-      setWorkoutSessions(previous => [...new Map([...page.rows, ...previous].map(row => [row.id, row])).values()]);
+      const older = replayWorkoutChanges(page.rows);
+      setWorkoutSessions(previous => [...new Map([...older, ...previous].map(row => [row.id, row])).values()]);
       historyPaging.current = { ...paging, cursor: page.cursor, hasMore: page.hasMore, pages: paging.pages + 1, loading: false };
       setWorkoutHistory({ hasMore: page.hasMore, loading: false, error: '' });
     } catch (error) {
       if (lastAuthUserId.current !== authUser.id || generation !== historyPaging.current.generation) return;
       paging.loading = false;
-      setWorkoutHistory(previous => ({ ...previous, loading: false, error: error.message }));
+      setWorkoutHistory(previous => ({ ...previous, loading: false, error: friendlyWorkoutError(error).message }));
     }
-  }, [authUser]);
+  }, [authUser, replayWorkoutChanges]);
+
+  // Send queued sets in the order they were logged. One pass at a time; the
+  // device ID on each set makes repeating an unanswered save harmless.
+  const syncWorkoutSets = useCallback(() => {
+    const userId = authUser?.id;
+    if (!userId) return Promise.resolve();
+    if (flushingOutbox.current?.userId === userId) return flushingOutbox.current.promise;
+    const run = async () => {
+      for (const { id } of readOutbox(userId)) {
+        const entry = readOutbox(userId).find(item => item.id === id);
+        if (!entry) continue;
+        try {
+          if (lastAuthUserId.current !== userId) return;
+          if (entry.op === 'delete') {
+            await withTimeout(workoutSetApi.delete(id), SET_SAVE_TIMEOUT_MS);
+            if (lastAuthUserId.current !== userId) return;
+            changeWorkouts(rows => removeWorkoutSets(rows, new Set([id])));
+          } else {
+            const saved = await withTimeout(workoutSetApi.create({ ...entry.row, id }), SET_SAVE_TIMEOUT_MS);
+            if (lastAuthUserId.current !== userId) return;
+            changeWorkouts(rows => upsertWorkoutSet(rows, saved));
+            window.dispatchEvent(new CustomEvent('lifeos:workout-set-saved', { detail: { userId, sessionId: saved.workout_id } }));
+          }
+          settleOutbox(userId, id, entry.rev);
+        } catch (error) {
+          if (lastAuthUserId.current !== userId) return;
+          // No answer, or signed out on the server: keep everything and try later.
+          if (isNetworkError(error) || ['42501', 'PGRST301', 'PGRST303'].includes(error?.code)) return;
+          if (error?.code === '23503') {
+            const parent = await workoutApi.get(entry.workout_id).catch(() => undefined);
+            if (parent === null && lastAuthUserId.current === userId) { settleOutbox(userId, id, entry.rev); continue; }
+          }
+          failOutbox(userId, id, entry.rev, error?.message);
+        } finally {
+          if (lastAuthUserId.current === userId) setOutbox(readOutbox(userId));
+        }
+      }
+    };
+    const promise = run().finally(() => { if (flushingOutbox.current?.promise === promise) flushingOutbox.current = null; });
+    flushingOutbox.current = { userId, promise };
+    return promise;
+  }, [authUser, changeWorkouts]);
+
+  useEffect(() => {
+    const userId = authUser?.id;
+    if (!userId) return undefined;
+    const attempt = () => {
+      setOutbox(previous => { const next = readOutbox(userId); return previous.length || next.length ? next : previous; });
+      if (document.visibilityState !== 'hidden' && readOutbox(userId).length) syncWorkoutSets();
+    };
+    attempt();
+    const interval = setInterval(attempt, OUTBOX_RETRY_MS);
+    window.addEventListener('online', attempt);
+    window.addEventListener('pageshow', attempt);
+    document.addEventListener('visibilitychange', attempt);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', attempt);
+      window.removeEventListener('pageshow', attempt);
+      document.removeEventListener('visibilitychange', attempt);
+    };
+  }, [authUser, syncWorkoutSets]);
 
   useEffect(() => {
     loadWorkoutSessions();
@@ -398,7 +497,7 @@ export function LifeOSProvider({ children }) {
       setWorkoutTemplatesStatus('ready');
       return rows ?? [];
     } catch (error) {
-      setWorkoutTemplatesError(error.message || 'Failed to load workout templates.');
+      setWorkoutTemplatesError(friendlyWorkoutError(error).message || 'Failed to load workout templates.');
       setWorkoutTemplatesStatus('error');
     }
   }, [authUser]);
@@ -1008,10 +1107,10 @@ export function LifeOSProvider({ children }) {
   );
 
   const actions = useMemo(
-    () => ({
+    () => withFriendlyErrors({
       setActiveTab,
       finishPasswordRecovery: () => { setPasswordRecovery(false); setActiveTab('home'); },
-      setActiveWorkoutId,
+      setActiveWorkoutId: selectWorkout,
       signIn: async (credentials) => {
         setAuthError('');
         const data = await authApi.signInWithPassword(credentials);
@@ -1040,7 +1139,7 @@ export function LifeOSProvider({ children }) {
           throw new Error('Sign in before creating a workout session.');
         }
         const created = await workoutApi.create(payload);
-        setWorkoutSessions((prev) => [created, ...prev]);
+        changeWorkouts((prev) => [created, ...prev.filter(session => session.id !== created.id)]);
         setActiveWorkoutId(created.id);
         setWorkoutSessionsStatus('ready');
         return created;
@@ -1050,13 +1149,18 @@ export function LifeOSProvider({ children }) {
         const updated = await workoutApi.update(id, patch, options);
         if (!userId || lastAuthUserId.current !== userId) throw new Error('Account changed. Sign in to the original account to verify this workout.');
         if (updated.ended_at) clearWorkoutDraft(authUser?.id, id);
-        setWorkoutSessions((prev) => prev.map((session) => (session.id === id ? updated : session)));
+        changeWorkouts((prev) => prev.map((session) => (session.id === id ? updated : session)));
         return updated;
       },
-      endWorkoutSession: async (id) => {
-        const updated = await workoutApi.update(id, { ended_at: new Date().toISOString() });
-        clearWorkoutDraft(authUser?.id, id);
-        setWorkoutSessions((prev) => prev.map((session) => (session.id === id ? updated : session)));
+      syncWorkoutSets,
+      endWorkoutSession: async (id, endedAt = new Date().toISOString()) => {
+        const userId = authUser?.id;
+        if (hasPendingSets(userId, id)) await syncWorkoutSets();
+        if (hasPendingSets(userId, id)) throw new Error('Some sets have not synced yet. Reconnect before ending this workout.');
+        const updated = await workoutApi.update(id, { ended_at: endedAt });
+        if (!userId || lastAuthUserId.current !== userId) throw new Error('Account changed. Sign in to the original account to verify this workout.');
+        clearWorkoutDraft(userId, id);
+        changeWorkouts((prev) => prev.map((session) => (session.id === id ? updated : session)));
         return updated;
       },
       deleteWorkoutSession: async (id, options) => {
@@ -1064,11 +1168,13 @@ export function LifeOSProvider({ children }) {
         await workoutApi.delete(id, options);
         if (!userId || lastAuthUserId.current !== userId) throw new Error('Account changed. Sign in to the original account to verify this workout.');
         clearWorkoutDraft(authUser?.id, id);
+        dropWorkoutOutbox(userId, id);
+        setOutbox(readOutbox(userId));
         const remaining = workoutSessions.filter((session) => session.id !== id);
-        setWorkoutSessions(remaining);
+        changeWorkouts((prev) => prev.filter((session) => session.id !== id));
         if (activeWorkoutId === id) {
           setActiveWorkoutId(
-            remaining.find((session) => !session.ended_at)?.id
+            remaining.find((session) => !session.ended_at && !isForgottenWorkout(session))?.id
               ?? remaining.find((session) => session.performed_on === today())?.id
               ?? null,
           );
@@ -1079,58 +1185,70 @@ export function LifeOSProvider({ children }) {
           throw new Error('Sign in before logging a set.');
         }
         setWorkoutSessionsError('');
-        const created = await workoutSetApi.create(payload);
+        const userId = authUser.id;
+        const slot = JSON.stringify([payload.workout_id, payload.exercise_id || payload.exercise, Boolean(payload.is_warmup), payload.set_number]);
+        // A save with an unknown outcome keeps its ID when it is tried again.
+        const id = payload.id || (unresolvedSetSave.current?.slot === slot ? unresolvedSetSave.current.id : crypto.randomUUID());
+        const row = { ...payload, id };
+        let created;
+        try {
+          // Keep the logged order: never overtake sets that are still waiting.
+          if (hasPendingSets(userId, payload.workout_id)) await syncWorkoutSets();
+          if (readOutbox(userId).some(entry => entry.workout_id === payload.workout_id && !entry.error)) throw new TypeError('Failed to fetch');
+          created = await withTimeout(workoutSetApi.create(row), SET_SAVE_TIMEOUT_MS);
+          unresolvedSetSave.current = null;
+        } catch (error) {
+          unresolvedSetSave.current = error?.code ? null : { slot, id };
+          if (lastAuthUserId.current !== userId || !isNetworkError(error)) throw error;
+          if (!queueOutbox(userId, { op: 'save', id, workout_id: payload.workout_id, row })) throw error;
+          unresolvedSetSave.current = null;
+          setOutbox(readOutbox(userId));
+          return { ...row, user_id: userId, pending: true };
+        }
         if (lastAuthUserId.current !== authUser.id) throw new Error('Account changed. Sign in to the original account to verify this set.');
         window.dispatchEvent(new CustomEvent('lifeos:workout-set-saved', { detail: { userId: authUser.id, sessionId: created.workout_id } }));
-        setWorkoutSessions((prev) =>
-          prev.map((session) =>
-            session.id === created.workout_id
-              ? {
-                  ...session,
-                  workout_sets: sortWorkoutSets([created, ...(session.workout_sets ?? [])]),
-                }
-              : session,
-          ),
-        );
+        changeWorkouts((prev) => upsertWorkoutSet(prev, created));
         setWorkoutSessionsStatus('ready');
         return created;
       },
       updateWorkoutSet: async (id, patch, options) => {
         const userId = authUser?.id;
+        const waiting = readOutbox(userId).find(entry => entry.id === id && entry.op === 'save');
+        if (waiting) {
+          const row = { ...waiting.row, ...patch };
+          if (!queueOutbox(userId, { op: 'save', id, workout_id: waiting.workout_id, row })) throw new Error('Device storage is unavailable. Reconnect and try again.');
+          setOutbox(readOutbox(userId));
+          syncWorkoutSets();
+          return { ...row, id, pending: true };
+        }
         const updated = await workoutSetApi.update(id, patch, options);
         if (!userId || lastAuthUserId.current !== userId) throw new Error('Account changed. Sign in to the original account to verify this set.');
-        setWorkoutSessions((prev) =>
-          prev.map((session) =>
-            session.id === updated.workout_id
-              ? {
-                  ...session,
-                  workout_sets: (session.workout_sets ?? [])
-                    .map((set) => (set.id === id ? updated : set))
-                    .sort(compareWorkoutSets),
-                }
-              : session,
-          ),
-        );
+        changeWorkouts((prev) => upsertWorkoutSet(prev, updated));
         return updated;
       },
       deleteWorkoutSet: async (id, options) => {
         const userId = authUser?.id;
+        const waiting = readOutbox(userId).find(entry => entry.id === id);
+        if (waiting) {
+          // An unanswered save may still have reached the server, so delete it there too.
+          if (!queueOutbox(userId, { op: 'delete', id, workout_id: waiting.workout_id })) throw new Error('Device storage is unavailable. Reconnect and try again.');
+          setOutbox(readOutbox(userId));
+          syncWorkoutSets();
+          return;
+        }
         await workoutSetApi.delete(id, options);
         if (!userId || lastAuthUserId.current !== userId) throw new Error('Account changed. Sign in to the original account to verify this set.');
-        setWorkoutSessions((prev) =>
-          prev.map((session) => ({
-            ...session,
-            workout_sets: (session.workout_sets ?? []).filter((set) => set.id !== id),
-          })),
-        );
+        changeWorkouts((prev) => removeWorkoutSets(prev, new Set([id])));
       },
       deleteWorkoutExercise: async (workoutId, endedAt, sets) => {
         const userId = authUser?.id;
+        if (hasPendingSets(userId, workoutId)) {
+          syncWorkoutSets();
+          throw new Error('Some sets have not synced yet. Wait for them before deleting this exercise.');
+        }
         const ids = await workoutSetApi.deleteExercise(workoutId, endedAt, sets);
         if (!userId || lastAuthUserId.current !== userId) throw new Error('Account changed. Sign in to the original account to verify this set.');
-        const removed = new Set(ids);
-        setWorkoutSessions(previous => previous.map(session => session.id === workoutId
-          ? { ...session, workout_sets: session.workout_sets.filter(set => !removed.has(set.id)) } : session));
+        changeWorkouts(previous => removeWorkoutSets(previous, new Set(ids)));
       },
       reloadWorkoutTemplates: loadWorkoutTemplates,
       saveWorkoutTemplateDraft: async (id, draft) => {
@@ -1707,7 +1825,7 @@ export function LifeOSProvider({ children }) {
         return saved;
       },
     }),
-    [activeAiThreadId, activeWorkoutId, aiChatThreads, authUser, clearUserScopedState, dailyReviews, healthLogs, loadAiActionLogs, loadAiChatMessages, loadAiChatThreads, loadAiInsights, loadAiMemories, loadAiVaultDocuments, loadCalendarRange, loadDailyReviews, loadExpenseMonth, loadExpenseRange, loadExpenses, loadHealthLogs, loadMemos, loadProjectMoneyEntries, loadProjects, loadWorkoutSessions, loadWorkoutTemplates, projectSessions, projects, refreshLifeOS, setActiveTab, setUnsavedWork, workoutSessions, workoutTemplates],
+    [activeAiThreadId, activeWorkoutId, aiChatThreads, authUser, changeWorkouts, clearUserScopedState, dailyReviews, healthLogs, loadAiActionLogs, loadAiChatMessages, loadAiChatThreads, loadAiInsights, loadAiMemories, loadAiVaultDocuments, loadCalendarRange, loadDailyReviews, loadExpenseMonth, loadExpenseRange, loadExpenses, loadHealthLogs, loadMemos, loadProjectMoneyEntries, loadProjects, loadWorkoutSessions, loadWorkoutTemplates, projectSessions, projects, refreshLifeOS, selectWorkout, setActiveTab, setUnsavedWork, syncWorkoutSets, workoutSessions, workoutTemplates],
   );
 
   const value = {
@@ -1948,6 +2066,23 @@ function sortAiChatThreads(rows = []) {
   });
 }
 
+function withFriendlyErrors(actions) {
+  return { ...actions, ...Object.fromEntries(WORKOUT_ACTIONS.map(name => [name, async (...args) => {
+    try { return await actions[name](...args); } catch (error) { throw friendlyWorkoutError(error); }
+  }])) };
+}
+
+function upsertWorkoutSet(sessions, saved) {
+  return sessions.map(session => session.id === saved.workout_id
+    ? { ...session, workout_sets: sortWorkoutSets([saved, ...(session.workout_sets ?? []).filter(set => set.id !== saved.id)]) }
+    : session);
+}
+
+function removeWorkoutSets(sessions, ids) {
+  return sessions.map(session => session.workout_sets?.some(set => ids.has(set.id))
+    ? { ...session, workout_sets: session.workout_sets.filter(set => !ids.has(set.id)) } : session);
+}
+
 function sortWorkoutSets(rows = []) {
   return rows.slice().sort(compareWorkoutSets);
 }
@@ -2035,6 +2170,9 @@ function normalizeWorkoutTemplateExercisePayload(payload) {
   if ('exercise' in payload) normalized.exercise = payload.exercise?.trim();
   if ('exercise_order' in payload) normalized.exercise_order = Math.max(1, integerOrZero(payload.exercise_order));
   if ('notes' in payload) normalized.notes = payload.notes?.trim() || null;
+  if ('target_sets' in payload) normalized.target_sets = integerOrNull(payload.target_sets);
+  if ('target_reps' in payload) normalized.target_reps = integerOrNull(payload.target_reps);
+  if ('superset_with_next' in payload) normalized.superset_with_next = Boolean(payload.superset_with_next);
   return normalized;
 }
 
@@ -2180,6 +2318,9 @@ function brainErrorMessage(error, fallback) {
   }
   return message || fallback;
 }
+
+// For shared controls that can also render without an account around them.
+export const useOptionalLifeOS = () => useContext(LifeOSContext);
 
 export function useLifeOS() {
   const context = useContext(LifeOSContext);

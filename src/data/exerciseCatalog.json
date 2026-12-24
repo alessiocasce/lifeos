@@ -2282,7 +2282,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2417,7 +2417,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2432,7 +2432,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2447,7 +2447,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2462,7 +2462,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2507,7 +2507,7 @@
     "uses_external_load": true,
     "is_unilateral": true,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2522,7 +2522,7 @@
     "uses_external_load": true,
     "is_unilateral": true,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2537,7 +2537,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2567,7 +2567,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2597,7 +2597,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2657,7 +2657,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2672,7 +2672,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2687,7 +2687,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2702,7 +2702,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2717,7 +2717,7 @@
     "uses_external_load": true,
     "is_unilateral": true,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2807,7 +2807,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2822,7 +2822,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2837,7 +2837,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2852,7 +2852,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2867,7 +2867,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2882,7 +2882,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2912,7 +2912,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2927,7 +2927,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2942,7 +2942,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -2957,7 +2957,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -3062,7 +3062,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -3077,7 +3077,7 @@
     "uses_external_load": false,
     "is_unilateral": false,
     "leaderboard_eligible": false,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -3167,7 +3167,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": true,
-    "active": false,
+    "active": true,
     "aliases": [
       "Deadlift",
       "Conventional Deadlift"
@@ -3185,7 +3185,7 @@
     "uses_external_load": true,
     "is_unilateral": false,
     "leaderboard_eligible": true,
-    "active": false,
+    "active": true,
     "aliases": []
   },
   {
@@ -3436,6 +3436,156 @@
     "category": "full_body",
     "primary_muscle_group": "full_body",
     "equipment": "boxing_bag",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "e98d0afd-85ea-5a9c-a390-0d34a83971ab",
+    "slug": "treadmill_run",
+    "name_en": "Treadmill Run",
+    "name_it": "Corsa sul tapis roulant",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "machine",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "1b6028c9-c5e7-5362-ab42-3a77ff994f9f",
+    "slug": "incline_treadmill_walk",
+    "name_en": "Incline Treadmill Walk",
+    "name_it": "Camminata in salita sul tapis roulant",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "machine",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "e4490f02-3d37-5b0a-a6bf-6227bad01566",
+    "slug": "outdoor_run",
+    "name_en": "Outdoor Run",
+    "name_it": "Corsa all'aperto",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "bodyweight",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "a58b0319-9e60-5f7e-a0e3-6d79b21bec83",
+    "slug": "stationary_bike",
+    "name_en": "Stationary Bike",
+    "name_it": "Cyclette",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "machine",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "50d77ae6-43c5-5f8e-a8c4-2545bbc3777d",
+    "slug": "outdoor_cycling",
+    "name_en": "Outdoor Cycling",
+    "name_it": "Bici all'aperto",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "unspecified",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "ba20ba71-9c7a-5ad0-adad-5b22b53b1466",
+    "slug": "elliptical",
+    "name_en": "Elliptical",
+    "name_it": "Ellittica",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "machine",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "8799175d-9a92-54da-aae8-cda34de44be6",
+    "slug": "rowing_ergometer",
+    "name_en": "Rowing Ergometer",
+    "name_it": "Vogatore",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "machine",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "a7614193-34ee-5514-a952-b1e271b08219",
+    "slug": "stair_climber",
+    "name_en": "Stair Climber",
+    "name_it": "Scala mobile fitness",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "machine",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "c492e4dd-4f84-59f3-abab-8737873c829f",
+    "slug": "jump_rope",
+    "name_en": "Jump Rope",
+    "name_it": "Salto con la corda",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "rope",
+    "load_type": "none",
+    "uses_external_load": false,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": []
+  },
+  {
+    "id": "77c6e45c-75e7-5662-a11f-4b29aabcec64",
+    "slug": "swimming",
+    "name_en": "Swimming",
+    "name_it": "Nuoto",
+    "category": "cardio",
+    "primary_muscle_group": "cardio",
+    "equipment": "bodyweight",
     "load_type": "none",
     "uses_external_load": false,
     "is_unilateral": false,

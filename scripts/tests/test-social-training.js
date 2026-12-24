@@ -109,8 +109,8 @@ try {
   for (const ambiguous of ['Incline Bench Press','Panca Piana','Triceps Pulldown','Single Tricep Overhead']) assert.equal(resolveExercise(ambiguous),null);
   assert.equal(searchExercises('PÁNCA PIANA MANUBRI').some(e=>e.id===english.id),true);
   assert.equal(searchExercises('Lat Pulldown').some(e=>e.slug==='lat_pulldown'),true);
-  assert.equal(exerciseCatalog.length,224);
-  assert.equal(exerciseCatalog.filter(e=>e.active).length,79);
+  assert.equal(exerciseCatalog.length,234);
+  assert.equal(exerciseCatalog.filter(e=>e.active).length,118);
   assert.equal(english.load_type,'per_implement');
   assert.equal(resolveExercise('Pull-Up').leaderboard_eligible,false);
   setLanguage('it');

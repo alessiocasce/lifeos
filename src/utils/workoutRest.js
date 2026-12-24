@@ -10,6 +10,13 @@ export function timerPresentation(deadline, now = Date.now()) {
     tone: remaining === 0 ? 'ended' : remaining <= 10 ? 'urgent' : remaining <= 60 ? 'warning' : 'normal' };
 }
 
+export const REST_ENDED_VISIBLE_MS = 60000;
+// A finished countdown stays visible briefly, then the control shows the default again.
+export const restDeadline = (scheduledFor, now = Date.now()) => {
+  const due = Date.parse(scheduledFor);
+  return Number.isFinite(due) && now - due < REST_ENDED_VISIBLE_MS ? scheduledFor : null;
+};
+
 export function validatePushSubscription(value) {
   try {
     const url = new URL(value?.endpoint);

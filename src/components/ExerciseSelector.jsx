@@ -3,14 +3,15 @@ import { Check, ChevronDown, Search, Dumbbell, Repeat2, Plus, X } from 'lucide-r
 import { TrainingSheet } from './TrainingSheet';
 import { ExerciseCategoryPicker } from './ExerciseCategoryPicker';
 import { getLanguage, t } from '../i18n';
-import { exerciseCatalog, resolveExercise, searchExercises } from '../utils/exerciseCatalog';
+import { exerciseCatalog, exerciseIdentityKey, normalizeExerciseText, resolveExercise, searchCustomExercises, searchExercises } from '../utils/exerciseCatalog';
+import { useExerciseHistory } from '../hooks/useExerciseHistory';
 import { trainingExerciseLabel as exerciseLabel } from '../utils/workoutCompletion';
 
 const equipmentLabels = { barbell:'Barbell',dumbbell:'Dumbbell',smith:'Smith machine',machine:'Machine',cable:'Cable',
   bodyweight:'Bodyweight',assisted_machine:'Assisted machine',ez_bar:'EZ bar',landmine:'Landmine',plate:'Plate',
   kettlebell:'Kettlebell',trap_bar:'Trap bar',sled:'Sled',rope:'Rope',boxing_bag:'Boxing bag',unspecified:'Unspecified' };
 
-export function ExerciseSelector({ value, exerciseId=null, onCommit, suggestions=[], language=getLanguage(), inputLabel=t('Exercise'), templatePlan=null, compact=false, emptyLabel=t('Choose exercise'), triggerIcon: TriggerIcon=Search, buttonLabel }) {
+export function ExerciseSelector({ value, exerciseId=null, onCommit, language=getLanguage(), inputLabel=t('Exercise'), templatePlan=null, compact=false, emptyLabel=t('Choose exercise'), triggerIcon: TriggerIcon=Search, buttonLabel }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -30,10 +31,16 @@ export function ExerciseSelector({ value, exerciseId=null, onCommit, suggestions
   const search = useRef(null);
   const list = useRef(null);
   const categories = [...new Set(exerciseCatalog.filter(e => e.active).map(e => e.category))];
-  const recent = [...new Map(suggestions.map(name => resolveExercise(name)).filter(e => e?.active).map(e => [e.id,e])).values()].slice(0,5);
-  const matches = searchExercises(query,category,100);
-  const showRecent = !query.trim() && !category && recent.length > 0;
-  const recentIds = new Set(showRecent ? recent.map(e => e.id) : []);
+  const history = useExerciseHistory(open);
+  // Retired catalog names still resolve in old sets, but are no longer offered.
+  const recent = history.recent.map(set => ({ set, exercise: resolveExercise(set) })).filter(({ exercise }) => !exercise || exercise.active).slice(0,5);
+  const matches = searchExercises(query,category,500);
+  const browsing = !query.trim() && !category;
+  const showRecent = browsing && recent.length > 0;
+  const recentKeys = new Set(showRecent ? recent.map(({ set }) => exerciseIdentityKey(set)) : []);
+  const customs = category ? [] : searchCustomExercises(history.customs,query)
+    .filter(name => !recentKeys.has(exerciseIdentityKey({ exercise: name, exercise_id: null }))).slice(0,20);
+  const knownCustom = customs.some(name => normalizeExerciseText(name) === normalizeExerciseText(query));
 
   const close = () => {
     requestClose.current?.();
@@ -89,6 +96,15 @@ export function ExerciseSelector({ value, exerciseId=null, onCommit, suggestions
     {exerciseId===exercise.id ? <Check size={18} className="shrink-0 text-zinc-200" /> : null}
   </button>;
 
+  const customRow = name => { const chosen = !exerciseId && value === name; return <button key={`custom:${name}`} type="button" data-exercise-option
+    aria-label={name} aria-pressed={chosen}
+    className={`exercise-catalog-option flex min-h-16 w-full items-center gap-3 border-b border-white/5 px-4 py-3 text-left outline-none focus-visible:bg-white/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400 ${chosen ? 'bg-white/[0.06]' : 'hover:bg-white/[0.04]'}`}
+    onClick={() => commit({exercise:name,exercise_id:null})}>
+    <span className="min-w-0 flex-1"><span className="block break-words text-base font-medium text-zinc-100">{name}</span>
+      <span className="mt-1 block text-xs text-zinc-400">{t('Custom exercise')}</span></span>
+    {chosen ? <Check size={18} className="shrink-0 text-zinc-200" /> : null}
+  </button>; };
+
   return <div className="min-w-0">
     {buttonLabel ? <button ref={trigger} type="button" className="training-exercise-add-trigger" aria-label={inputLabel} aria-haspopup="dialog" aria-expanded={open} aria-hidden={open || undefined} onClick={begin}><Plus size={18} />{buttonLabel}</button> : <div aria-hidden={open || undefined} className={compact ? 'training-exercise-row' : 'flex min-h-12 min-w-0 items-center gap-2 border-b border-white/15'}>
       {compact ? <Dumbbell size={25} /> : <TriggerIcon size={17} className="shrink-0 text-zinc-400" />}
@@ -116,10 +132,12 @@ export function ExerciseSelector({ value, exerciseId=null, onCommit, suggestions
       </div>
       <div ref={list} role="group" aria-label={t('Exercise suggestions')} onKeyDown={navigate} onPointerDown={event => { if (event.target.closest('[data-exercise-option]')) event.preventDefault(); }} onMouseDown={event => { if (event.target.closest('[data-exercise-option]')) event.preventDefault(); }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {custom ? <button type="button" data-exercise-option disabled={!query.trim()} onClick={() => commit({exercise:query.trim(),exercise_id:null})} className="min-h-16 w-full px-4 text-left font-medium disabled:text-zinc-500">{t('Use custom exercise')}</button>
-          : <>{showRecent ? <><div role="group" aria-label={t('Recent')}><h3 className="px-4 pb-1 pt-4 text-xs text-zinc-400">{t('Recent')}</h3>{recent.map(row)}</div><h3 className="px-4 pb-1 pt-5 text-xs text-zinc-400">{t('All exercises')}</h3></> : null}
-            {matches.filter(e => !recentIds.has(e.id)).map(row)}
-            {!matches.length ? <p className="px-4 py-8 text-sm text-zinc-400">{t('No matching exercises')}</p> : null}
-            {query.trim() ? <button type="button" data-exercise-option aria-label={t('Use custom exercise')} className="exercise-keyboard-custom min-h-16 w-full px-4 text-left" onClick={() => commit({ exercise: query.trim(), exercise_id: null })}><span className="block text-sm text-zinc-400">{t('Use custom exercise')}</span><span className="block text-base">{query.trim()}</span></button> : null}</>}
+          : <>{showRecent ? <><div role="group" aria-label={t('Recent')}><h3 className="px-4 pb-1 pt-4 text-xs text-zinc-400">{t('Recent')}</h3>{recent.map(({ set, exercise }) => exercise ? row(exercise) : customRow(set.exercise))}</div></> : null}
+            {customs.length ? <div role="group" aria-label={t('Your exercises')}><h3 className="px-4 pb-1 pt-4 text-xs text-zinc-400">{t('Your exercises')}</h3>{customs.map(customRow)}</div> : null}
+            {(showRecent || customs.length) && matches.length ? <h3 className="px-4 pb-1 pt-5 text-xs text-zinc-400">{t('All exercises')}</h3> : null}
+            {matches.filter(e => !recentKeys.has(`catalog:${e.id}`)).map(row)}
+            {!matches.length && !customs.length ? <p className="px-4 py-8 text-sm text-zinc-400">{t('No matching exercises')}</p> : null}
+            {query.trim() && !knownCustom ? <button type="button" data-exercise-option aria-label={t('Use custom exercise')} className="exercise-keyboard-custom min-h-16 w-full px-4 text-left" onClick={() => commit({ exercise: query.trim(), exercise_id: null })}><span className="block text-sm text-zinc-400">{t('Use custom exercise')}</span><span className="block text-base">{query.trim()}</span></button> : null}</>}
       </div>
       <footer className="shrink-0 border-t border-white/10 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
         <button type="button" onClick={() => {setCustom(!custom);setQuery('');}} className="min-h-12 w-full rounded border border-white/15 text-sm font-medium">{t(custom ? 'Choose from catalog' : 'Other exercise')}</button>

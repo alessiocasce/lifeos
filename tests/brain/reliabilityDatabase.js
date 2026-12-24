@@ -64,6 +64,7 @@ class Query {
   }
   order(key, { ascending = true } = {}) { this.orders.push(`${identifier(key)} ${ascending ? 'asc' : 'desc'}`); return this; }
   limit(n) { this.max = Number(n); return this; }
+  range(from, to) { this.offset = Number(from); this.max = Number(to) - Number(from) + 1; return this; }
   update(payload) { this.mode = 'update'; this.payload = payload; return this; }
   insert(payload) { this.mode = 'insert'; this.payload = payload; return this; }
   delete() { this.mode = 'delete'; return this; }
@@ -87,7 +88,7 @@ class Query {
       } else if (this.mode === 'update') {
         sql = `update ${this.table} set ${Object.entries(this.payload).map(([key, value]) => `${identifier(key)}=${this.bind(value)}`).join(',')} ${where} returning *`;
       } else {
-        sql = `select * from ${this.table}${where}${this.orders.length ? ` order by ${this.orders.join(',')}` : ''}${this.max ? ` limit ${this.max}` : ''}`;
+        sql = `select * from ${this.table}${where}${this.orders.length ? ` order by ${this.orders.join(',')}` : ''}${this.max ? ` limit ${this.max}` : ''}${this.offset ? ` offset ${this.offset}` : ''}`;
       }
       const result = await this.db.query(`with rows as (${sql}) select to_jsonb(rows) as value from rows`, this.params);
       const rows = result.rows.map((row) => row.value);

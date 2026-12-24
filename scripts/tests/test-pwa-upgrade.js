@@ -54,7 +54,7 @@ try {
   await page.getByRole('complementary',{name:'LifeOS update available'}).getByText('Update ready - finish your workout first.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>Boolean(navigator.serviceWorker.controller)),true);
   await page.getByRole('button',{name:'Training',exact:true}).click();
-  await page.getByRole('button',{name:'End Workout',exact:true}).click();
+  await page.getByRole('button',{name:'End Workout',exact:true}).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   await page.getByText('Workout completed!',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByRole('button',{name:'Later',exact:true}).click();

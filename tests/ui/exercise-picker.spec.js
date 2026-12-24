@@ -21,7 +21,6 @@ for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]) {
     await page.getByRole('button',{name:'Exercise',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Choose exercise',exact:true});
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('combobox')).not.toContainText('Glutes');
     // The retired curl ID resolves to the confirmed canonical EZ identity.
     const recent=await dialog.getByRole('button',{name:'Barbell Curl',exact:true}).count();
     expect(recent).toBe(1);
@@ -29,7 +28,8 @@ for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]) {
     await dialog.getByRole('combobox').click();
     await dialog.getByRole('option',{name:'Calves',exact:true}).click();
     await expect(dialog.getByRole('button',{name:'Calf Raises',exact:true})).toBeVisible();
-    await expect(dialog.getByRole('button',{name:'Standing Machine Calf Raise',exact:true})).toHaveCount(0);
+    await expect(dialog.getByRole('button',{name:'Standing Machine Calf Raise',exact:true})).toBeVisible();
+    for(const name of ['Glutes','Cardio']){await dialog.getByRole('combobox').click();await dialog.getByRole('option',{name,exact:true}).click();expect(await dialog.locator('button[class*=exercise]').count()).toBeGreaterThan(5);}
     await dialog.getByRole('combobox').click();
     await dialog.getByRole('option',{name:'All muscle groups',exact:true}).click();
     await dialog.getByRole('textbox').fill('Military Press');

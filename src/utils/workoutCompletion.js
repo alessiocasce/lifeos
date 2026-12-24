@@ -1,6 +1,24 @@
-import { resolveExercise } from './exerciseCatalog.js';
-import { exerciseIdentityKey, exerciseLabel } from './exerciseCatalog.js';
-import { getLanguage } from '../i18n/index.js';
+import { exerciseIdentityKey, exerciseLabel, resolveExercise } from './exerciseCatalog.js';
+import { exerciseMeasure, isDurationMeasure } from './trainingMetrics.js';
+import { getLanguage, getLocale, t } from '../i18n/index.js';
+
+export const setMeasure = value => exerciseMeasure(resolveExercise(value));
+
+// `reps` holds minutes for cardio and seconds for holds.
+export function workoutRepsLabel(value) {
+  const measure = setMeasure(value);
+  return measure === 'minutes' ? 'Minutes' : measure === 'seconds' ? 'Seconds' : 'Reps';
+}
+
+export const formatTrainingNumber = value => Number(value).toLocaleString(getLocale(), { maximumFractionDigits: 2 });
+
+export function formatSetResult(set) {
+  const measure = setMeasure(set);
+  if (['bodyweight', 'assistance'].includes(measure) && !(Number(set.weight) > 0)) return `${set.reps} ${t('reps')}`;
+  if (!isDurationMeasure(measure)) return `${formatTrainingNumber(set.weight)}${t(' kg × ')}${set.reps}`;
+  const load = Number(set.weight) > 0 ? ` · ${formatTrainingNumber(set.weight)} kg` : '';
+  return `${set.reps} ${measure === 'minutes' ? 'min' : 's'}${load}`;
+}
 
 export function workoutWeightLabel(value) {
   const exercise = resolveExercise(value);
@@ -30,7 +48,8 @@ export function completedTemplateExercises(session) {
 }
 
 export function workoutCompletionMetrics(session) {
-  const sets = session.workout_sets || [];
+  // Warmups are preparation: volume counts working sets only, like everywhere else.
+  const sets = (session.workout_sets || []).filter(set => !set.is_warmup);
   // Only total external loads can be summed without inventing bodyweight,
   // doubling per-implement loads, or interpreting machine-stack resistance.
   const completeLoad = sets.length > 0 && sets.every(set => {

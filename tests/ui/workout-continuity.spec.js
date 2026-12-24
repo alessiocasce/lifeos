@@ -77,7 +77,7 @@ test('saved sets remain editable and deletable; completed workouts stay complete
   await expect(editor).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('qa-workouts'))[0].workout_sets[0].reps)).toBe(10);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   await expect(page.getByText('Workout completed!', { exact: true })).toBeVisible();
   const endedAt = await page.evaluate(() => JSON.parse(localStorage.getItem('qa-workouts'))[0].ended_at);
   await page.getByRole('button', { name: 'History', exact: true }).click();
@@ -96,7 +96,7 @@ test('saved sets remain editable and deletable; completed workouts stay complete
 
 test('confirmed end clears draft and new session starts clean', async ({ page }) => {
   await fillDraft(page);
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   await expect(page.getByText('Workout completed!', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes(':draft:')))).toEqual([]);
   await page.evaluate(() => {

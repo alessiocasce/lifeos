@@ -20,6 +20,7 @@ export const workoutRestApi = {
     return preference;
   },
   async cancel(workoutId = null, expectedUserId, guard) { check(expectedUserId, guard); const value = read(); if (!workoutId || value.timer?.workout_id === workoutId) value.timer = null; write(value); },
+  async adjust(workoutId, seconds, expectedUserId, guard) { check(expectedUserId, guard); const value = read(); if (value.timer?.workout_id !== workoutId) return null; value.timer.scheduled_for = new Date(Math.max(Date.now(), Math.max(Date.now(), Date.parse(value.timer.scheduled_for)) + seconds * 1000)).toISOString(); write(value); return value.timer; },
   async enableNotifications(expectedUserId, guard) { check(expectedUserId, guard); if (localStorage.getItem('qa-push-fail')) throw Object.assign(new Error('Notification permission was not granted.'), { code: 'permission_denied' }); localStorage.setItem('qa-push-device','ready'); },
   async detachDevice() {},
   async detachLocalDevice() {},

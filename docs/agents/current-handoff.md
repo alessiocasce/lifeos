@@ -1,6 +1,21 @@
 # Current session handoff
 
-## Jarvis Companion, 2026-11-23 (read first)
+## Training fixes and features, 2026-12-24 (read first)
+
+Released from `main` on 2026-12-24. The owner applied both migrations and reported it;
+the live schema was not checked from this computer. See the
+[QA checklist](../QA_WORKOUT.md) and [deployment order](../QA_DEPLOYMENT.md).
+
+- The user excluded three audit ideas. Do not add them without a new request: a
+  whole-workout overview or next-exercise button, showing last time's numbers without
+  a tap, and moving RPE out of More options or adding half points.
+- Known failing browser tests, older than this work: `training-navigation.spec.js`
+  dock measurements (three widths) and the one-picker-dialog case;
+  `workspace-audit.spec.js` for `/assistant` (four widths); `settings-application.spec.js`;
+  and the read-only profile case in `modern-settings.spec.js`.
+- Not checked: a physical iPhone and production data.
+
+## Jarvis Companion, 2026-11-23
 
 Spec: [jarvis-companion.md](../specs/jarvis-companion.md). Parent issue #9, steps #10–#16.
 

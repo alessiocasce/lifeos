@@ -83,6 +83,13 @@ export const workoutApi = {
     const last = page.at(-1);
     return { rows: page, hasMore: older.length > 25, cursor: last ? { id: last.id, date: last.performed_on, started: last.started_at } : null };
   },
+  withExercise: async (exercise, { onOrBefore, excludeId } = {}) => {
+    localStorage.setItem('qa-older-lookups', String(Number(localStorage.getItem('qa-older-lookups') || 0) + 1));
+    await new Promise(resolve => setTimeout(resolve, Number(localStorage.getItem('qa-older-delay') || 0)));
+    return read().filter(row => row.user_id === user()?.id && row.id !== excludeId && row.performed_on <= onOrBefore)
+      .map(row => ({ ...row, workout_sets: (row.workout_sets || []).filter(set => exerciseIdentityKey(set) === exerciseIdentityKey(exercise)) }))
+      .filter(row => row.workout_sets.length).sort((a, b) => b.performed_on.localeCompare(a.performed_on)).slice(0, 5);
+  },
   get: async id => read().find(row => row.id === id && row.user_id === user()?.id) || null,
   list: async () => {
     await new Promise((resolve) => setTimeout(resolve, Number(localStorage.getItem('qa-load-delay') || 0)));
@@ -108,7 +115,17 @@ export const workoutApi = {
     write(read().filter((row) => row.id !== id));
   },
 };
+const setResponse = async () => {
+  if (localStorage.getItem('qa-network-down')) throw new TypeError('Failed to fetch');
+};
 export const workoutSetApi = {
+  history: async () => {
+    await setResponse();
+    if (localStorage.getItem('qa-progress-fail')) throw new Error('Progress could not be loaded.');
+    const rows = read().filter(row => row.user_id === user()?.id).flatMap(row => (row.workout_sets || []).map(set => ({ ...set, workout_id: row.id, performed_on: row.performed_on, started_at: row.started_at })));
+    return { rows, truncated: false };
+  },
+  customExercises: async () => JSON.parse(localStorage.getItem('qa-custom-exercises') || '[]'),
   deleteExercise: async (workoutId, endedAt, sets) => {
     await workoutMutation('exercise-delete', workoutId);
     const session = read().find(row => row.id === workoutId && row.user_id === user()?.id);
@@ -123,9 +140,12 @@ export const workoutSetApi = {
   },
   create: async (payload) => {
     await workoutMutation('set-create', payload.workout_id, payload);
+    await setResponse();
     if (localStorage.getItem('qa-fail-save')) throw new Error('Test connection lost. Set not saved.');
-    const row = { ...payload, id: crypto.randomUUID(), user_id: user().id, updated_at: new Date().toISOString() };
-    write(read().map((session) => session.id === row.workout_id ? { ...session, workout_sets: [...session.workout_sets, row] } : session));
+    const row = { ...payload, id: payload.id || crypto.randomUUID(), user_id: user().id, updated_at: new Date().toISOString() };
+    write(read().map((session) => session.id === row.workout_id ? { ...session, workout_sets: [...session.workout_sets.filter(set => set.id !== row.id), row] } : session));
+    // The write above succeeded; only its answer is lost.
+    if (localStorage.getItem('qa-response-lost')) { localStorage.removeItem('qa-response-lost'); throw new TypeError('Failed to fetch'); }
     return row;
   },
   update: async (id, patch, options) => {
@@ -139,6 +159,7 @@ export const workoutSetApi = {
   },
   delete: async (id, options) => {
     await workoutMutation('set-delete', id, undefined, options);
+    await setResponse();
     write(read().map((session) => ({ ...session, workout_sets: session.workout_sets.filter((set) => set.id !== id) })));
   },
 };
@@ -154,6 +175,7 @@ export const workoutTemplateApi = {
     const rows = templateRows();
     const current = rows.find(row => row.id === id && row.user_id === user()?.id);
     if (!current) throw new Error('This template is unavailable.');
+    if (rows.some(row => row.id !== id && row.user_id === user()?.id && row.name === details.name)) throw Object.assign(new Error('duplicate key value violates unique constraint "workout_templates_user_id_name_key"'), { code: '23505' });
     const saved = { ...current, ...details, workout_template_exercises: exercises.map((row, index) => ({
       ...row, id: row.id || row.draft_id, template_id: id, user_id: user().id, exercise_order: index + 1,
     })) };

@@ -29,8 +29,8 @@ test('committed exercise and saved sets prefill targets, never outcomes or manua
   await field(page,'Set notes').fill('Actual outcome');
   await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('button',{name:'Save Set',exact:true}).click();
-  await expect(field(page,'Weight (kg)')).toHaveValue('80');
-  await expect(field(page,'Reps')).toHaveValue('7');
+  await expect(field(page,'Weight (kg)')).toHaveValue('82.5');
+  await expect(field(page,'Reps')).toHaveValue('8');
   await page.getByRole('button',{name:'More options',exact:true}).click();
   await expect(page.getByRole('button',{name:'None',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(field(page,'Set notes')).toHaveValue('');
@@ -38,9 +38,9 @@ test('committed exercise and saved sets prefill targets, never outcomes or manua
   await page.getByRole('button',{name:'History',exact:true}).click();
   await page.getByRole('button',{name:/Last Push/}).click();
   await page.getByRole('button',{name:'Live',exact:true}).click();
-  await expect(field(page,'Reps')).toHaveValue('7');
+  await expect(field(page,'Reps')).toHaveValue('8');
   await page.reload();
-  await expect(field(page,'Reps')).toHaveValue('7');
+  await expect(field(page,'Reps')).toHaveValue('8');
   await field(page,'Weight (kg)').fill('');await field(page,'Reps').fill('');
   await page.getByRole('checkbox',{name:'Warmup set'}).check();
   await expect(field(page,'Weight (kg)')).toHaveValue('40');

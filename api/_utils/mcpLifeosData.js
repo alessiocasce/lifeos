@@ -192,8 +192,10 @@ export async function getRecentWorkouts({ userId, days = DEFAULT_DAYS, limit = 2
   );
   const workoutIds = workouts.map((row) => row.id).filter(Boolean);
   const sets = workoutIds.length
-    ? await selectMany(client.from('workout_sets').select(workoutSetSelect()).eq('user_id', userId).in('workout_id', workoutIds).order('performed_at', { ascending: true }).limit(WORKOUT_SET_QUERY_LIMIT))
+    ? await selectMany(client.from('workout_sets').select(workoutSetSelect()).eq('user_id', userId).in('workout_id', workoutIds).order('performed_at', { ascending: false }).limit(WORKOUT_SET_QUERY_LIMIT))
     : [];
+  // Newest first at the query, so a full window drops the oldest sets, never the latest.
+  sets.reverse();
   const setsByWorkout = groupBy(sets, 'workout_id');
   const truncation = getWorkoutSetTruncationInfo(sets.length, WORKOUT_SET_QUERY_LIMIT);
 
@@ -235,7 +237,7 @@ export async function getWorkoutIntelligence({ userId, days = 30, limit = 30 } =
   ]);
   const workoutIds = workouts.map((row) => row.id).filter(Boolean);
   const sets = workoutIds.length
-    ? await selectMany(client.from('workout_sets').select(workoutSetSelect()).eq('user_id', userId).in('workout_id', workoutIds).order('performed_at', { ascending: true }).limit(WORKOUT_SET_QUERY_LIMIT))
+    ? await selectMany(client.from('workout_sets').select(workoutSetSelect()).eq('user_id', userId).in('workout_id', workoutIds).order('performed_at', { ascending: false }).limit(WORKOUT_SET_QUERY_LIMIT))
     : [];
   const truncation = getWorkoutSetTruncationInfo(sets.length, WORKOUT_SET_QUERY_LIMIT);
 
@@ -487,7 +489,7 @@ function workoutSelect() {
 }
 
 function workoutSetSelect() {
-  return 'id, workout_id, exercise, set_number, is_warmup, weight, reps, rpe, performed_at, notes';
+  return 'id, workout_id, exercise, exercise_id, set_number, is_warmup, weight, reps, rpe, performed_at, notes';
 }
 
 function memoSelect() {
@@ -555,7 +557,7 @@ export function compactWorkout(workout, sets) {
     entry.set_count += 1;
     if (set.is_warmup) entry.warmup_set_count += 1;
     else entry.working_set_count += 1;
-    if (isFiniteMetric(set.weight) && (entry.top_weight === null || Number(set.weight) > Number(entry.top_weight))) {
+    if (!set.is_warmup && isFiniteMetric(set.weight) && (entry.top_weight === null || Number(set.weight) > Number(entry.top_weight))) {
       entry.top_weight = Number(set.weight);
       entry.top_set = set;
     }

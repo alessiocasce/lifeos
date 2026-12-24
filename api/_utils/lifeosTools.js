@@ -25,6 +25,8 @@ import {
   requiredText,
 } from './validation.js';
 import { buildWorkoutIntelligence } from './workoutIntelligence.js';
+import { resolveExercise } from './exerciseIdentity.js';
+import { exerciseMeasure } from '../../src/utils/trainingMetrics.js';
 
 const VALID_TABLES = new Set([
   'expenses',
@@ -171,6 +173,7 @@ export async function readLifeOSContext(plan) {
         id,
         workout_id,
         exercise,
+        exercise_id,
         set_number,
         is_warmup,
         weight,
@@ -748,6 +751,8 @@ function summarizeWorkouts(workouts) {
     })),
     bestEstimatedOneRm: topEntries(
       workingSets.reduce((acc, set) => {
+        // Assistance, bodyweight and timed work have no one-rep max.
+        if (exerciseMeasure(resolveExercise(set.exercise_id ? set : set.exercise), [set]) !== 'load') return acc;
         const value = Number(set.weight ?? 0) * (1 + Number(set.reps ?? 0) / 30);
         acc[set.exercise] = Math.max(acc[set.exercise] ?? 0, value);
         return acc;

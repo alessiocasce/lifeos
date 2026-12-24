@@ -36,6 +36,14 @@ export const emptySetDraft = () => ({
   exercise: '', exercise_id: null, set_number: 1, weight: '', reps: '', rpe: '', is_warmup: false, notes: '',
 });
 
+// Keep the digits a person typed; one stray character must not wipe the field.
+function cleanNumericInput(value) {
+  const raw = (typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '').replace(/[^\d.,]/g, '');
+  const separator = raw.search(/[.,]/);
+  if (separator < 0) return raw.slice(0, 6);
+  return `${raw.slice(0, separator).slice(0, 6)}${raw[separator]}${raw.slice(separator + 1).replace(/[.,]/g, '').slice(0, 3)}`;
+}
+
 function storageOrNull(storage) {
   try { return storage ?? globalThis.localStorage ?? null; } catch { return null; }
 }
@@ -70,10 +78,7 @@ function write(key, value, storage, now) {
 export function sanitizeSetDraft(input) {
   const value = input && typeof input === 'object' ? input : {};
   const text = (field, max) => typeof value[field] === 'string' ? value[field].slice(0, max) : '';
-  const numericInput = (field) => {
-    const raw = typeof value[field] === 'number' ? String(value[field]) : text(field, 12);
-    return /^\d{0,6}(?:[.,]\d{0,3})?$/.test(raw) ? raw : '';
-  };
+  const numericInput = (field) => cleanNumericInput(value[field]);
   const draft = {
     exercise: text('exercise', 160),
     exercise_id: typeof value.exercise_id === 'string' && /^[0-9a-f-]{36}$/i.test(value.exercise_id) ? value.exercise_id : null,
@@ -165,16 +170,31 @@ export function clearTrainingUser(userId, { storage } = {}) {
   } catch { /* Sign-out must still succeed when storage is unavailable. */ }
 }
 
-export function chooseWorkoutSession(rows, currentId, workspace, today) {
-  const sessions = Array.isArray(rows) ? rows : [];
-  const current = sessions.find((session) => session.id === currentId);
-  if (current) return current.id;
-  const saved = sessions.find((session) => session.id === workspace?.sessionId && !session.ended_at);
-  return saved?.id ?? sessions.find((session) => !session.ended_at)?.id
-    ?? sessions.find((session) => session.performed_on === today)?.id ?? null;
+const STALE_WORKOUT_MS = 12 * 60 * 60 * 1000;
+
+export function lastWorkoutActivity(session) {
+  const times = [session?.started_at, ...(session?.workout_sets || []).map((set) => set.performed_at)]
+    .map((value) => Date.parse(value)).filter(Number.isFinite);
+  return times.length ? Math.max(...times) : null;
 }
 
-export function shouldResumeTraining({ pathname, workspace, sessions, userNavigated }) {
+// Open, but untouched for so long that it was almost certainly forgotten.
+export function isForgottenWorkout(session, now = Date.now()) {
+  const last = lastWorkoutActivity(session);
+  return Boolean(session && !session.ended_at && last !== null && now - last > STALE_WORKOUT_MS);
+}
+
+export function chooseWorkoutSession(rows, currentId, workspace, today, { continuedId = null, now = Date.now() } = {}) {
+  const sessions = Array.isArray(rows) ? rows : [];
+  const available = (session) => session.id === continuedId || !isForgottenWorkout(session, now);
+  const current = sessions.find((session) => session.id === currentId);
+  if (current && available(current)) return current.id;
+  const open = sessions.filter((session) => !session.ended_at && available(session));
+  return open.find((session) => session.id === workspace?.sessionId)?.id ?? open[0]?.id
+    ?? sessions.find((session) => session.performed_on === today && available(session))?.id ?? null;
+}
+
+export function shouldResumeTraining({ pathname, workspace, sessions, userNavigated, now = Date.now() }) {
   return !userNavigated && pathname === '/' && workspace?.tab === 'workout'
-    && Array.isArray(sessions) && sessions.some((session) => session.id === workspace.sessionId && !session.ended_at);
+    && Array.isArray(sessions) && sessions.some((session) => session.id === workspace.sessionId && !session.ended_at && !isForgottenWorkout(session, now));
 }

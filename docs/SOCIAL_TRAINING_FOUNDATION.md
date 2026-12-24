@@ -5,7 +5,7 @@ workout sharing and its global opt-out. The foundation below is historical;
 no private workouts became readable or automatically published with that phase.
 
 Current catalog/picker behavior is superseded by the approved V2 revision in
-`EXERCISE_CATALOG_REVISION.md`: 224 retained identities, 79 active choices, explicit
+`EXERCISE_CATALOG_REVISION.md`: 234 retained identities, 118 active choices, explicit
 owner historical corrections and no global legacy backfill. The V1 implementation
 and rollout details below are historical context; its applied SQL remains immutable.
 

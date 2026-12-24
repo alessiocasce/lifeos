@@ -82,7 +82,7 @@ test('failed set persistence never starts rest, saved warmup does and End Workou
   await page.evaluate(() => localStorage.removeItem('qa-fail-save'));
   await logger.getByRole('button', { name: 'Save Set', exact: true }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('qa-rest:qa-user-a')).timer?.workout_id)).toBe('qa-session-a');
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Completed workout', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Rest timer', exact: true })).toHaveCount(0);
 });

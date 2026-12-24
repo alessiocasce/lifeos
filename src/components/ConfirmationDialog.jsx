@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { t } from '../i18n';
 import '../styles/confirmation.css';
 
-export function ConfirmationDialog({ title, message, confirmLabel, cancelLabel = t('Cancel'), busy, error, onConfirm, onCancel }) {
+export function ConfirmationDialog({ title, message, confirmLabel, cancelLabel = t('Cancel'), busy, error, reversible = false, onConfirm, onCancel }) {
   const dialog = useRef(null);
   const cancel = useRef(null);
   const titleId = useId();
@@ -25,7 +25,7 @@ export function ConfirmationDialog({ title, message, confirmLabel, cancelLabel =
     {error ? <p role="alert" className="history-error">{error}</p> : null}
     <div className="lifeos-confirm-actions">
       <button ref={cancel} type="button" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
-      <button type="button" className="lifeos-confirm-destructive" disabled={busy} onClick={onConfirm}>{busy ? t('Saving...') : confirmLabel}</button>
+      <button type="button" className={reversible ? 'lifeos-confirm-primary' : 'lifeos-confirm-destructive'} disabled={busy} onClick={onConfirm}>{busy ? t('Saving...') : confirmLabel}</button>
     </div>
   </dialog>, document.body);
 }

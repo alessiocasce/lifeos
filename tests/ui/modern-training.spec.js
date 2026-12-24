@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 
 test('completion removes history action, saves one ordered template and stays dismissed after reload', async ({ page }, info) => {
   await page.goto('/workout');
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   const completion = page.getByRole('region', { name: 'Completed workout', exact: true });
   await expect(completion).toBeVisible();
   await expect(completion.getByRole('button', { name: 'View history', exact: true })).toHaveCount(0);
@@ -126,7 +126,7 @@ test('week and template filters reach older server pages and retain History edit
 
 test('template save failure preserves completion and allows a deliberate retry', async ({ page }) => {
   await page.goto('/workout');
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   const completion = page.getByRole('region', { name: 'Completed workout', exact: true });
   await page.evaluate(() => localStorage.setItem('qa-template-fail', 'true'));
   await completion.getByRole('button', { name: 'Save as template', exact: true }).click();

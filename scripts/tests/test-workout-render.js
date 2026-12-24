@@ -136,7 +136,7 @@ const server = await createServer({
       },
       load(id) {
         if (id !== CONTEXT_MODULE_ID) return null;
-        return 'export function useLifeOS() { return globalThis.__lifeosWorkoutTestContext; }';
+        return 'export function useLifeOS() { return globalThis.__lifeosWorkoutTestContext; } export const useOptionalLifeOS = useLifeOS;';
       },
     },
   ],

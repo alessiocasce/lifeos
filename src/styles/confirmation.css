@@ -8,3 +8,4 @@
 .lifeos-confirm-actions .lifeos-confirm-destructive { background: #8f2832; border-color: #bf4652; color: #fff; }
 .lifeos-confirm-actions button:disabled { opacity: .5; }
 .lifeos-confirm button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.lifeos-confirm-actions .lifeos-confirm-primary { color: #0f1a2c; background: #accbfa; border-color: #accbfa; }

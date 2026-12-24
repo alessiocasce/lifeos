@@ -1,0 +1,39 @@
+/* #3987e5 is the validated single-series step for the #191c21 dark surface. */
+.training-progress { --progress-series: #3987e5; --progress-surface: #191c21; display: grid; gap: 16px; max-width: 720px; min-width: 0; padding-bottom: 24px; }
+.progress-note { display: flex; align-items: center; gap: 10px; padding: 12px 0; color: #abb3bf; font-size: 14px; line-height: 1.5; }
+.progress-filters { display: grid; gap: 8px; min-width: 0; }
+.progress-filters label { color: #abb3bf; font-size: 13px; }
+.progress-filters select { width: 100%; min-width: 0; min-height: 46px; padding: 8px 12px; border: 1px solid #353b44; border-radius: 10px; background: var(--progress-surface); color: #f1f3f6; font-size: 16px; }
+.progress-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.progress-choices button { flex: 1 1 auto; min-height: 44px; padding: 8px 10px; border: 1px solid #353b44; border-radius: 9px; color: #abb3bf; font-size: 13px; }
+.progress-choices button[aria-pressed='true'] { border-color: #accbfa; background: #accbfa1f; color: #f1f3f6; }
+.progress-card { display: grid; gap: 14px; min-width: 0; padding: 16px; border: 1px solid #353b44; border-radius: 14px; background: var(--progress-surface); }
+.progress-card h3 { overflow-wrap: anywhere; font-size: 17px; font-weight: 650; line-height: 1.3; }
+.progress-card header p { margin-top: 4px; color: #abb3bf; font-size: 13px; line-height: 1.45; }
+.progress-chart { position: relative; min-width: 0; border-radius: 8px; touch-action: pan-y; }
+.progress-chart svg { display: block; max-width: 100%; }
+.progress-chart text { fill: #abb3bf; font-size: 11px; font-variant-numeric: tabular-nums; }
+.progress-chart .progress-value { fill: #f1f3f6; font-size: 13px; font-weight: 600; }
+.progress-grid { stroke: #2b3038; stroke-width: 1; }
+.progress-crosshair { stroke: #6b7482; stroke-width: 1; }
+.progress-line { fill: none; stroke: var(--progress-series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.progress-point { fill: var(--progress-series); stroke: var(--progress-surface); stroke-width: 2; }
+.progress-tooltip { position: absolute; top: 0; display: grid; gap: 2px; width: max-content; max-width: 150px; padding: 7px 10px; transform: translateX(-50%); border: 1px solid #454c57; border-radius: 8px; background: #24282f; color: #abb3bf; font-size: 12px; pointer-events: none; }
+.progress-tooltip strong { color: #f1f3f6; font-size: 14px; }
+.progress-toggle { justify-self: start; min-height: 44px; color: #accbfa; font-size: 13px; font-weight: 600; }
+.progress-table { max-height: 320px; overflow: auto; }
+.progress-card table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.progress-card th, .progress-card td { padding: 8px 6px; border-bottom: 1px solid #2b3038; text-align: left; font-weight: 400; color: #d8dde5; }
+.progress-card thead th { color: #abb3bf; font-size: 12px; }
+.progress-muscles th:first-child { width: 32%; padding-left: 0; }
+.progress-muscles th:last-child, .progress-muscles td:last-child { width: 62px; padding-right: 0; text-align: right; }
+.progress-bar { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.progress-bar i { flex: none; height: 14px; border-radius: 0 4px 4px 0; background: var(--progress-series); }
+.progress-bar b { font-weight: 600; color: #f1f3f6; }
+.progress-records { display: grid; }
+.progress-records button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 56px; padding: 9px 0; border-bottom: 1px solid #2b3038; text-align: left; }
+.progress-records button > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.progress-records button > span:last-child { flex-shrink: 0; text-align: right; }
+.progress-records strong { color: #f1f3f6; font-size: 14px; font-weight: 600; }
+.progress-records small { color: #abb3bf; font-size: 12px; }
+.training-progress button:focus-visible, .training-progress select:focus-visible, .progress-chart:focus-visible { outline: 2px solid #accbfa; outline-offset: 2px; }

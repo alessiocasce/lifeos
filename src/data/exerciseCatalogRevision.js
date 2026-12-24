@@ -6,8 +6,12 @@ export const activeExerciseSlugs = {
   biceps: `ez_bar_curl dumbbell_curl incline_dumbbell_curl hammer_curl ez_preacher_curl preacher_hammer_curl dumbbell_preacher_curl cable_curl cable_rope_hammer_curl spider_curl`.split(' '),
   triceps: `ez_skull_crusher dumbbell_skull_crusher one_arm_dumbbell_overhead_extension cable_rope_pushdown cable_bar_pushdown one_arm_cable_pushdown cable_rope_overhead_extension one_arm_cable_overhead_extension`.split(' '),
   quadriceps: `barbell_back_squat smith_squat hack_squat leg_press_45 leg_extension dumbbell_bulgarian_split_squat dumbbell_walking_lunge bodyweight_squat`.split(' '),
-  hamstrings: `barbell_romanian_deadlift dumbbell_romanian_deadlift lying_leg_curl machine_romanian_deadlift`.split(' '),
-  glutes: [], calves: ['calf_raises'], core: ['crunch'], full_body: ['boxing_bag'],
+  hamstrings: `barbell_romanian_deadlift dumbbell_romanian_deadlift lying_leg_curl seated_leg_curl machine_romanian_deadlift`.split(' '),
+  glutes: `barbell_hip_thrust smith_hip_thrust machine_hip_thrust bodyweight_glute_bridge cable_glute_kickback machine_glute_kickback machine_hip_abduction machine_hip_adduction cable_pull_through`.split(' '),
+  calves: `calf_raises standing_calf_raise_machine seated_calf_raise_machine leg_press_calf_raise smith_calf_raise single_leg_dumbbell_calf_raise`.split(' '),
+  core: `crunch cable_crunch machine_crunch reverse_crunch bicycle_crunch decline_sit_up hanging_knee_raise hanging_leg_raise lying_leg_raise plank side_plank ab_wheel_rollout weighted_russian_twist`.split(' '),
+  full_body: `boxing_bag barbell_deadlift barbell_sumo_deadlift`.split(' '),
+  cardio: `treadmill_run incline_treadmill_walk outdoor_run stationary_bike outdoor_cycling elliptical rowing_ergometer stair_climber jump_rope swimming`.split(' '),
 };
 export const exerciseOverrides = {
   pec_deck: { name_en: 'Pectoral Machine', name_it: 'Pectoral Machine' },
@@ -35,6 +39,17 @@ export const newExerciseRows = {
   hamstrings: 'machine_romanian_deadlift|Machine Romanian Deadlift|Stacco rumeno alla macchina|machine',
   calves: 'calf_raises|Calf Raises|Calf Raises|unspecified',
   full_body: 'boxing_bag|Boxing Bag|Sacco da boxe|boxing_bag',
+  // Cardio sets record minutes, not repetitions (see src/utils/trainingMetrics.js).
+  cardio: `treadmill_run|Treadmill Run|Corsa sul tapis roulant|machine
+incline_treadmill_walk|Incline Treadmill Walk|Camminata in salita sul tapis roulant|machine
+outdoor_run|Outdoor Run|Corsa all'aperto|bodyweight
+stationary_bike|Stationary Bike|Cyclette|machine
+outdoor_cycling|Outdoor Cycling|Bici all'aperto|unspecified
+elliptical|Elliptical|Ellittica|machine
+rowing_ergometer|Rowing Ergometer|Vogatore|machine
+stair_climber|Stair Climber|Scala mobile fitness|machine
+jump_rope|Jump Rope|Salto con la corda|rope
+swimming|Swimming|Nuoto|bodyweight`,
 };
 
 // Owner-confirmed corrections, NOT global aliases or inference rules for other users.

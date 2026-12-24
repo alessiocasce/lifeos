@@ -48,7 +48,7 @@ test('bilingual catalog, Last Time and unsaved draft survive Settings and reload
   await expect(page.getByText('Original English note',{exact:true})).toBeVisible();
   await page.screenshot({path:info.outputPath('italian-live.png'),fullPage:true});
   await page.getByRole('button',{name:'Salva serie',exact:true}).click();
-  await expect(page.getByRole('textbox',{name:'Ripetizioni',exact:true})).toHaveValue('7');
+  await expect(page.getByRole('textbox',{name:'Ripetizioni',exact:true})).toHaveValue('8');
   await page.getByRole('button',{name:'Altre opzioni',exact:true}).click();
   await expect(page.getByRole('button',{name:'Nessuno',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('textbox',{name:'Note della serie',exact:true})).toHaveValue('');
@@ -57,7 +57,7 @@ test('bilingual catalog, Last Time and unsaved draft survive Settings and reload
   expect(saved.exercise_id).toBe(canonical.id);expect(saved.exercise).toBe('Dumbbell Bench Press');
   await page.reload();
   await expect(page.getByRole('heading',{name:'Allenamento',exact:true})).toBeVisible();
-  await expect(page.getByRole('textbox',{name:'Ripetizioni',exact:true})).toHaveValue('7');
+  await expect(page.getByRole('textbox',{name:'Ripetizioni',exact:true})).toHaveValue('8');
   await page.getByRole('button',{name:'Cronologia',exact:true}).click();
   await page.getByRole('button',{name:/Do not translate my name/}).click();
   await expect(page.getByRole('region',{name:'Panca piana con manubri',exact:true})).toBeVisible();

@@ -570,6 +570,11 @@ Settings motion/native-picker follow-up:
 - Inspect opening/closing motion and interruption; modal focus/body scrolling must restore after exit. With reduced motion, layout/translation motion should give way to short fades. See [current evidence](qa/settings-apple-design.md).
 
 
+## Training reliability and Progress
+
+Run the 2026-12-24 checklist in [QA_WORKOUT.md](QA_WORKOUT.md), including one real
+offline workout on a phone.
+
 ## Floating bottom navigation
 
 See [current bottom-bar verification](qa/apple-bottom-bar.md). On mobile, verify the inset material, five equal destinations and spring-driven selected pill, More focus return, safe-area clearance, and workout resume/update notices above the bar. Test English/Italian, 200% text, reduced motion/transparency/contrast, cancelled navigation, keyboard dismissal and Companion composer clearance. At 768px and wider the existing desktop rail remains. Physical iPhone/PWA acceptance is separate. No schema rerun required.

@@ -620,3 +620,16 @@ Order matters: migrations first, code second, flag last.
 4. Set `COMPANION_AGENT=true` in Vercel and redeploy. The env var is read on every request, but Vercel applies env changes only on a new deployment.
 5. Rollback: unset `COMPANION_AGENT` (or set it to `false`) and redeploy. Commitments, ledger rows and locks stay and are harmless to the legacy pipeline.
 6. Watch `brain_trace.companion` latency (p95 target < 20s) and `brain_usage_ledger` spend during the 5–7 day real-use gate.
+
+## Training Targets and Catalog Expansion (2026-12-24)
+
+Migrations first, frontend second. The new frontend reads template columns that do
+not exist before the first migration, so templates fail to load in the wrong order.
+
+1. Apply `supabase/migrations/20261224100000_training_targets_and_rest_adjust.sql`, then
+   `supabase/migrations/20261224101000_exercise_catalog_expansion.sql`. Apply only these
+   two files; never `supabase db push`. Do not rerun `schema.sql`. Both are additive.
+2. Verify `select count(*), count(*) filter (where active) from exercise_catalog;` returns
+   234 and 118, and that `adjust_workout_web_rest` is executable by `authenticated` only.
+3. Deploy the code and run the Training checklist in `QA_WORKOUT.md`.
+4. Rollback: redeploy the previous code. The columns, function and catalog rows can stay.

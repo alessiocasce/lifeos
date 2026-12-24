@@ -1,6 +1,8 @@
 import { ProfileAvatar } from './ProfileAvatar';
 import { t, formatDate, getLanguage } from '../i18n';
 import { exerciseIdentityKey, exerciseLabel } from '../utils/exerciseCatalog';
+import { setMeasure, workoutRepsLabel } from '../utils/workoutCompletion';
+import { isDurationMeasure } from '../utils/trainingMetrics';
 
 export const usernameOf = profile => (profile?.username || '').replace(/^@+/, '');
 
@@ -98,13 +100,13 @@ export function SharedWorkoutExercises({ share }) {
         <h3 id={`exercise-${index}`}>{exerciseLabel(sets[0])}</h3>
       </header>
       <table className="community-sets">
-        <thead><tr><th scope="col">{t('Set')}</th><th scope="col">{t('Weight')}</th><th scope="col"><abbr title={t('Reps')}>{repsHeader()}</abbr></th><th scope="col">RPE</th></tr></thead>
+        <thead><tr><th scope="col">{t('Set')}</th><th scope="col">{t('Weight')}</th><th scope="col">{isDurationMeasure(setMeasure(sets[0])) ? t(workoutRepsLabel(sets[0])) : <abbr title={t('Reps')}>{repsHeader()}</abbr>}</th><th scope="col">RPE</th></tr></thead>
         <tbody>{sets.flatMap((set, row) => {
           const warm = isWarmup(set);
           const tone = rpeTone(set.rpe);
           const cells = <tr key={row} className={warm ? 'community-set-warmup' : undefined}>
             <td>{warm ? <abbr className="community-warmup-badge" title={t('Warmup')}>W</abbr> : set.set_number}</td>
-            <td>{value(set.weight, ' kg')}</td>
+            <td>{setMeasure(set) === 'minutes' && !Number(set.weight) ? '—' : value(set.weight, ' kg')}</td>
             <td>{value(set.reps)}</td>
             <td>{tone ? <span className={`community-rpe community-rpe-${tone}`}>{value(set.rpe)}</span> : value(set.rpe)}</td>
           </tr>;

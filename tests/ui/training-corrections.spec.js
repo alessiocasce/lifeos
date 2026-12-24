@@ -44,7 +44,7 @@ test('RPE single selector, null save, integer save, legacy fractional edits and 
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('qa-workouts'))[0].workout_sets[1]?.rpe)).toBe(8);
   await field(page,'Weight (kg)').fill('60');
   let confirmations=0;page.on('dialog',d=>{confirmations++;d.dismiss();});
-  await page.getByRole('button',{name:'End Workout',exact:true}).click();await expect(page.getByRole('heading',{name:'Workout completed!',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'End Workout',exact:true}).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();await expect(page.getByRole('heading',{name:'Workout completed!',exact:true})).toBeVisible();
   expect(confirmations).toBe(0);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('qa-workouts'))[0].workout_sets.length)).toBe(2);
   await page.getByRole('button',{name:'History',exact:true}).click();await page.getByRole('button',{name:/Past/}).click();await page.getByRole('button', {name: /Show Barbell Curl/}).click();await expect(page.getByText('RPE 7.5',{exact:true})).toBeVisible();

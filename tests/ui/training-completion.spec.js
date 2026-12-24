@@ -33,10 +33,10 @@ for (const width of [375,390,430]) test('persisted completion and History naviga
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/workout');
   await page.evaluate(() => localStorage.setItem('qa-session-update-fail', 'true'));
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Workout completed!' })).toHaveCount(0);
   await page.evaluate(() => localStorage.removeItem('qa-session-update-fail'));
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   const completed = page.getByRole('region', { name: 'Completed workout', exact: true });
   await expect(completed).toBeVisible();
   await expect(completed).toContainText('1 set');
@@ -60,7 +60,7 @@ for (const width of [375,390,430]) test('persisted completion and History naviga
 test('long completion uses recorded exercises, omits unreliable volume and clears dock', async ({ page }, info) => {
   await seed(page, true);
   await page.goto('/workout');
-  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
   const completed = page.getByRole('region', { name: 'Completed workout', exact: true });
   await expect(completed.locator('.completion-exercise')).toHaveCount(3);
   await expect(completed.getByText('Load-volume', { exact: true })).toHaveCount(0);

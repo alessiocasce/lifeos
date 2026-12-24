@@ -16,7 +16,7 @@
     "test:brain": "node scripts/tests/test-brain-regressions.js",
     "test:reliability": "node scripts/tests/test-reliability.js",
     "test:bridge": "node scripts/tests/test-whatsapp-bridge-contract.js",
-    "test:workout": "node scripts/tests/test-workout-render.js && node scripts/tests/test-workout-continuity.js",
+    "test:workout": "node scripts/tests/test-workout-render.js && node scripts/tests/test-workout-continuity.js && node --test \"tests/workout/*.test.js\"",
     "test:workout:rest": "node scripts/tests/test-workout-rest.js",
     "test:workout:rest-adapter": "node scripts/tests/test-workout-rest-adapter.js",
     "test:workout:rest-coordinator": "node scripts/tests/test-workout-rest-coordinator.js",

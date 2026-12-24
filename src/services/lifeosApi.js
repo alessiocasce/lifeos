@@ -2,6 +2,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import { addDays } from '../utils/date';
 import { calculateSleepHoursFromTimes } from '../utils/health';
 import { resolveExercise, canonicalExerciseId, exerciseIdentityKey } from '../utils/exerciseCatalog';
+import { isAuthoredCustomExercise, RETIRED_CURL_ID } from '../utils/exerciseResolver';
 import { captureSettingsIdentity } from '../utils/userSettingsIdentity';
 import { createClient } from '@supabase/supabase-js';
 import { getSignupEmailRedirectTo } from '../lib/authRedirect';
@@ -66,6 +67,9 @@ const workoutTemplateSelect = `
     exercise,
     exercise_id,
     exercise_order,
+    target_sets,
+    target_reps,
+    superset_with_next,
     notes,
     created_at,
     updated_at
@@ -79,6 +83,9 @@ const workoutTemplateExerciseSelect = `
   exercise,
   exercise_id,
   exercise_order,
+  target_sets,
+  target_reps,
+  superset_with_next,
   notes,
   created_at,
   updated_at
@@ -492,6 +499,24 @@ export const workoutApi = {
     return row ? normalizeWorkout(row) : null;
   },
 
+  // Recent workouts containing one exercise, however old. Each row carries only its matching sets.
+  async withExercise(exercise, { onOrBefore, excludeId } = {}) {
+    let query = requireSupabase().from('workouts').select(workoutSelect.replace('workout_sets (', 'workout_sets!inner ('));
+    const known = isAuthoredCustomExercise(exercise) ? null : resolveExercise(exercise);
+    if (known) {
+      const ids = canonicalExerciseId(RETIRED_CURL_ID) === known.id ? [known.id, RETIRED_CURL_ID] : [known.id];
+      query = query.in('workout_sets.exercise_id', ids);
+    } else {
+      const name = String(exercise?.exercise || '').trim();
+      if (!name) return [];
+      query = query.is('workout_sets.exercise_id', null).ilike('workout_sets.exercise', name.replace(/[\\%_]/g, '\\$&'));
+    }
+    if (onOrBefore) query = query.lte('performed_on', onOrBefore);
+    if (excludeId) query = query.neq('id', excludeId);
+    return normalizeWorkouts(throwIfError(await query.order('performed_on', { ascending: false })
+      .order('started_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(5)) || []);
+  },
+
   async list(limit = 25) {
     const rows = throwIfError(
       await requireSupabase()
@@ -539,7 +564,53 @@ export const workoutApi = {
   },
 };
 
+const workoutSetSelect = 'id, user_id, workout_id, exercise, exercise_id, set_number, is_warmup, weight, reps, rpe, performed_at, notes, created_at, updated_at';
+const SET_SAVE_TIMEOUT_MS = 12000;
+
+// The ID comes from the device, so a save whose response was lost can be
+// repeated: the row is recognized instead of being written twice.
+async function insertWorkoutSet(client, row) {
+  let query = client.from('workout_sets').insert(row).select(workoutSetSelect);
+  if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) query = query.abortSignal(AbortSignal.timeout(SET_SAVE_TIMEOUT_MS));
+  return query.single();
+}
+
+async function resolveDuplicateSet(client, row, error) {
+  const siblings = throwIfError(await client.from('workout_sets').select(workoutSetSelect).eq('workout_id', row.workout_id)) || [];
+  const saved = siblings.find(set => set.id === row.id);
+  if (saved) {
+    const same = ['weight', 'reps', 'rpe', 'notes', 'is_warmup', 'exercise', 'exercise_id'].every(field =>
+      ['weight', 'reps', 'rpe'].includes(field) ? normalizeNullableNumber(saved[field]) === normalizeNullableNumber(row[field]) : (saved[field] ?? null) === (row[field] ?? null));
+    if (same) return saved;
+    const { id, workout_id: _workout, set_number: _number, ...changes } = row;
+    return throwIfError(await client.from('workout_sets').update(changes).eq('id', id).select(workoutSetSelect).single());
+  }
+  // Another device or an unseen set took this number. Take the next free one.
+  const taken = siblings.filter(set => Boolean(set.is_warmup) === row.is_warmup
+    && (set.exercise === row.exercise || exerciseIdentityKey(set) === exerciseIdentityKey(row))).map(set => Number(set.set_number));
+  if (!taken.includes(row.set_number)) throw error;
+  return throwIfError(await insertWorkoutSet(client, { ...row, set_number: Math.max(...taken) + 1 }));
+}
+
 export const workoutSetApi = {
+  // Every set with its workout date, newest first, for progress and records.
+  async history({ maxRows = 20000 } = {}) {
+    const rows = [];
+    while (rows.length < maxRows) {
+      const page = throwIfError(await requireSupabase().from('workout_sets')
+        .select('id, workout_id, exercise, exercise_id, set_number, is_warmup, weight, reps, performed_at, workouts!inner(performed_on, started_at)')
+        .order('performed_at', { ascending: false }).order('id').range(rows.length, rows.length + 999)) || [];
+      // Stop on an empty page, not a short one: the project may cap pages below 1,000.
+      if (!page.length) return { rows, truncated: false };
+      rows.push(...page.map(({ workouts, ...set }) => ({ ...set, performed_on: workouts.performed_on, started_at: workouts.started_at })));
+    }
+    return { rows, truncated: true };
+  },
+  async customExercises() {
+    const rows = throwIfError(await requireSupabase().from('workout_sets').select('exercise').is('exercise_id', null)
+      .order('performed_at', { ascending: false }).limit(1000)) || [];
+    return [...new Map(rows.map(row => [exerciseIdentityKey({ exercise: row.exercise, exercise_id: null }), row.exercise])).values()];
+  },
   async deleteExercise(workoutId, endedAt, sets) {
     return throwIfError(await requireSupabase().rpc('delete_historical_workout_exercise', {
       p_workout_id: workoutId, p_ended_at: endedAt,
@@ -547,26 +618,22 @@ export const workoutSetApi = {
     }));
   },
   async create(payload) {
-    return throwIfError(
-      await requireSupabase()
-        .from('workout_sets')
-        .insert({
-          workout_id: payload.workout_id,
-          exercise: payload.exercise,
-          exercise_id: payload.exercise_id === undefined ? resolveExercise(payload.exercise)?.id || null : canonicalExerciseId(payload.exercise_id),
-          set_number: Number(payload.set_number),
-          is_warmup: Boolean(payload.is_warmup),
-          weight: Number(payload.weight),
-          reps: Number(payload.reps),
-          rpe: normalizeNullableNumber(payload.rpe),
-          performed_at: payload.performed_at,
-          notes: payload.notes || null,
-        })
-        .select(
-          'id, user_id, workout_id, exercise, exercise_id, set_number, is_warmup, weight, reps, rpe, performed_at, notes, created_at, updated_at',
-        )
-        .single(),
-    );
+    const client = requireSupabase();
+    const row = {
+      id: payload.id || crypto.randomUUID(),
+      workout_id: payload.workout_id,
+      exercise: payload.exercise,
+      exercise_id: payload.exercise_id === undefined ? resolveExercise(payload.exercise)?.id || null : canonicalExerciseId(payload.exercise_id),
+      set_number: Number(payload.set_number),
+      is_warmup: Boolean(payload.is_warmup),
+      weight: Number(payload.weight),
+      reps: Number(payload.reps),
+      rpe: normalizeNullableNumber(payload.rpe),
+      performed_at: payload.performed_at,
+      notes: payload.notes || null,
+    };
+    const result = await insertWorkoutSet(client, row);
+    return result.error?.code === '23505' ? resolveDuplicateSet(client, row, result.error) : throwIfError(result);
   },
 
   async update(id, patch, options = {}) {
@@ -575,9 +642,7 @@ export const workoutSetApi = {
         .from('workout_sets')
         .update(prepareWorkoutSetPayload(patch))
         .eq('id', id), options)
-        .select(
-          'id, user_id, workout_id, exercise, exercise_id, set_number, is_warmup, weight, reps, rpe, performed_at, notes, created_at, updated_at',
-        )
+        .select(workoutSetSelect)
         .single(), options,
     );
   },
@@ -593,6 +658,7 @@ export const workoutSetApi = {
 // order states this draft attempted, so recovery cannot excuse another tab's
 // unrelated reorder. Weak keys release the history when the editor closes.
 const templateDraftOrders = new WeakMap();
+const templateExerciseDetails = row => JSON.stringify([row.notes || '', row.target_sets ?? null, row.target_reps ?? null, Boolean(row.superset_with_next)]);
 const templateOrderKey = rows => JSON.stringify(rows.map(row => [row.id, Number(row.exercise_order)]).sort((a, b) => a[0].localeCompare(b[0])));
 
 export const workoutTemplateApi = {
@@ -620,7 +686,7 @@ export const workoutTemplateApi = {
     }
     for (const row of currentRows) {
       const original = before.find(saved => saved.id === row.id) || exercises.find(draft => (draft.id || draft.draft_id) === row.id);
-      if (original && (exerciseIdentityKey(original) !== exerciseIdentityKey(row) || (original.notes || '') !== (row.notes || ''))) {
+      if (original && (exerciseIdentityKey(original) !== exerciseIdentityKey(row) || ![original, ...exercises.filter(draft => (draft.id || draft.draft_id) === row.id)].some(known => templateExerciseDetails(known) === templateExerciseDetails(row)))) {
         throw new Error('Template exercises changed. Reopen Manage before retrying.');
       }
     }
@@ -628,13 +694,16 @@ export const workoutTemplateApi = {
     if (metadata(current) !== metadata(baseline) && metadata(current) !== metadata(details)) {
       throw new Error('Template details changed. Reopen Manage before retrying.');
     }
+    // Details first: a rejected name must leave every exercise untouched.
+    if (metadata(current) !== metadata(details)) await run(client.from('workout_templates').update(prepareWorkoutTemplatePayload(details)).eq('id', id).select('id').single());
     // Stage above every current order before assigning final positions. Stable
     // draft IDs make a repeated save safe after a response is lost.
     const start = Math.max(0, ...currentRows.map(row => Number(row.exercise_order) || 0)) + exercises.length + 100;
     const rows = exercises.map((row, index) => ({ id: row.id || row.draft_id, template_id: id,
-      exercise: row.exercise, exercise_id: row.exercise_id ?? null, notes: row.notes || null, exercise_order: start + index }));
+      exercise: row.exercise, exercise_id: row.exercise_id ?? null, notes: row.notes || null, exercise_order: start + index,
+      target_sets: row.target_sets ?? null, target_reps: row.target_reps ?? null, superset_with_next: Boolean(row.superset_with_next) }));
     const listChanged = rows.length !== currentRows.length || rows.some((row, index) => !currentRows.some(saved => saved.id === row.id && Number(saved.exercise_order) === index + 1
-      && exerciseIdentityKey(saved) === exerciseIdentityKey(row) && (saved.notes || '') === (row.notes || '')));
+      && exerciseIdentityKey(saved) === exerciseIdentityKey(row) && templateExerciseDetails(saved) === templateExerciseDetails(row)));
     if (listChanged) {
       const staged = new Map(currentRows.map(row => [row.id, row]));
       for (const row of rows) staged.set(row.id, row);
@@ -647,7 +716,6 @@ export const workoutTemplateApi = {
       attemptedOrders.add(templateOrderKey(rows.map((row, index) => ({ ...row, exercise_order: index + 1 }))));
       if (rows.length) await run(client.from('workout_template_exercises').upsert(rows.map((row, index) => ({ ...row, exercise_order: index + 1 })), { onConflict: 'id' }).select(workoutTemplateExerciseSelect));
     }
-    if (metadata(current) !== metadata(details)) await run(client.from('workout_templates').update(prepareWorkoutTemplatePayload(details)).eq('id', id).select('id').single());
     const saved = await read();
     if (!saved) throw new Error('This template is unavailable.');
     return normalizeWorkoutTemplate(saved);
@@ -712,6 +780,9 @@ export const workoutTemplateExerciseApi = {
           exercise: payload.exercise,
           exercise_id: payload.exercise_id === undefined ? resolveExercise(payload.exercise)?.id || null : canonicalExerciseId(payload.exercise_id),
           exercise_order: Number(payload.exercise_order),
+          target_sets: payload.target_sets ?? null,
+          target_reps: payload.target_reps ?? null,
+          superset_with_next: Boolean(payload.superset_with_next),
           notes: payload.notes || null,
         })
         .select(workoutTemplateExerciseSelect)

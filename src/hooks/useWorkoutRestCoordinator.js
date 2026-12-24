@@ -50,6 +50,7 @@ export function useWorkoutRestCoordinator({ userId, workoutId, ended }) {
     updatePreferences: patch => invoke('updatePreferences', patch),
     setNotifications: enabled => invoke('setNotifications', enabled),
     reconnectNotifications: () => invoke('reconnectNotifications'),
+    adjustTimer: seconds => invoke('adjustTimer', seconds),
     cancelTimer: () => invoke('cancelTimer'),
   };
 }

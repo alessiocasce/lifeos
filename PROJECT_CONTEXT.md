@@ -880,8 +880,11 @@ Current behavior:
 
 ## Workout Module Current Status
 
-`src/tabs/WorkoutTab.jsx` renders Live, History and Manage from persisted sessions, templates and canonical exercise identities.
+`src/tabs/WorkoutTab.jsx` renders Live, History and Manage from persisted sessions, templates and canonical exercise identities. A Progress view reads up to 20,000 recent sets.
 
+- `src/utils/workoutOutbox.js` queues sets per account when a request gets no answer. `LifeOSContext` draws them over server rows and retries with the same client ID. Server rejections are kept and shown, never dropped. A workout cannot end while its sets are waiting.
+- `src/utils/trainingMetrics.js` and `exerciseResolver.js` define how each load type is measured and how exercises are identified, for both the app and `api/`. Do not add a second set of rules.
+- Template targets, supersets and the 15-second rest steps need migration `20261224100000`; the larger catalog needs `20261224101000`. Apply both before the frontend.
 - Live starts a template or a named empty workout. Template ID, ordered exercise snapshot and appearance persist independently of later template edits. Starting does not create sets.
 - A single exercise picker moves between plan/catalog views with Back and retained scroll. Logging uses convention-aware load labels, reps and optional RPE; warmup is a direct control. Successful save resets warmup/RPE/notes; a failed save retains the draft. Only persisted saves schedule rest.
 - Per-exercise drafts, active session and workspace selection survive navigation/reload under account scope. Last time uses canonical identity, not text-only matching. Warmups use W and are excluded from working-set progression/volume.

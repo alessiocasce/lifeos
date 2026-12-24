@@ -1,5 +1,37 @@
 # LifeOS Workout QA
 
+## Training reliability, progress and targets (2026-12-24)
+
+Automated: `npm run test:workout`, `test:workout:push`, `test:social-training` and
+`tests/ui/training-reliability.spec.js`. Local fixtures and PGlite only.
+
+- [ ] Offline: log sets with no connection. They appear marked as waiting, survive
+  a reload, and sync once, in order, when the connection returns. End is refused
+  until they sync. A set the server rejects says so and can be edited or deleted.
+- [ ] A save whose answer is lost is retried without creating a second set.
+- [ ] A set saved while the page is refreshing stays visible.
+- [ ] A blank weight is refused; 0 is accepted. 61.25 stays 61.25. A stray character
+  does not clear the field.
+- [ ] End Workout asks first and warns about an unsaved set. The completed screen
+  can reopen the workout.
+- [ ] A workout with no activity for 12 hours is not opened by itself. It is listed on
+  the start screen with Continue and Finish. Finish uses its last activity time.
+- [ ] After a working set, the next set repeats what was just done. After a warmup,
+  it still uses last time.
+- [ ] Last time finds an exercise older than the loaded history, or says that older
+  workouts could not be checked.
+- [ ] Templates: target sets, target reps, note and superset save, show in Live, and a
+  superset moves to its partner after each set. Renaming to a used name shows an
+  error and keeps the form usable.
+- [ ] Rest: 15 seconds more or less, sound/vibration switch, and the finished
+  countdown clears after a minute. An iPhone in silent mode plays no sound, and
+  iOS does not support web vibration.
+- [ ] Progress: exercise chart, table view, arrow keys, personal records and weekly
+  sets per muscle. Warmups are excluded. Lower is better for assisted exercises.
+- [ ] End Workout is fully above the bottom bar in a new workout at 390x844.
+
+Both migrations in the [deployment steps](QA_DEPLOYMENT.md) come before the frontend.
+
 Keyboard usability follow-up: [mobile evidence](qa/mobile-bugfixes-2026-11-19.md).
 While training, open Exercise → Choose another exercise and type. Search/filter/
 Close must share a compact row; the results must occupy at least two thirds of a
@@ -155,8 +187,8 @@ and rest timers remain intact. See docs/COMMUNITY.md for production role QA.
 
 ## Catalog V2 / Modal Picker (2026-10-30)
 
-Verify 79 active entries; no Glutes filter, only Calf Raises/Crunch/Boxing Bag in
-their categories. Exercise opens a full-width mobile sheet or desktop dialog.
+Verify 118 active entries, including the Glutes and Cardio filters added on
+2026-12-24. Exercise opens a full-width mobile sheet or desktop dialog.
 Search both languages and old unambiguous names; rows use current locale and
 canonical IDs. Check Arrow/Enter/Escape, focus return, inner scrolling and Other.
 Cancel must preserve the complete existing set draft. Explicitly null custom IDs

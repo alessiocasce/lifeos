@@ -103,6 +103,7 @@ test('completed workout can be corrected in History without changing its complet
   await page.screenshot({ path: info.outputPath('history-set-editor.png') });
   await editor.getByRole('button', { name: 'Save set', exact: true }).click();
   await page.getByRole('button', { name: 'Done editing', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Edit workout', exact: true })).toBeVisible();
   const workout = await page.evaluate(() => JSON.parse(localStorage.getItem('qa-workouts')).find(row => row.id === 'qa-prior'));
   expect(workout.ended_at).toBe(before);
   expect(workout.name).toBe('Corrected chest day');
@@ -279,6 +280,7 @@ test('date and fractional RPE corrections preserve identity, timestamps, complet
   await editor.getByRole('button', { name: 'Save set', exact: true }).click();
   await page.getByLabel('Date', { exact: true }).fill('2026-09-15');
   await page.getByRole('button', { name: 'Done editing', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Edit workout', exact: true })).toBeVisible();
   const after = await savedHistory(page);
   expect(after.performed_on).toBe('2026-09-15');
   expect(after.ended_at).toBe(before.ended_at);
@@ -373,7 +375,7 @@ test('catalog addition is tentative, requires set resolution, and saves only the
   const after = await savedHistory(page);
   const added = after.workout_sets.find(set => set.exercise === 'Dumbbell Bench Press');
   expect(added).toMatchObject({ workout_id: before.id, exercise_id: resolveExercise('Dumbbell Bench Press').id, set_number: 1,
-    performed_at: before.performed_on + 'T12:00:00.000Z', reps: 10, rpe: null });
+    performed_at: new Date(Math.max(...before.workout_sets.map(set => Date.parse(set.performed_at))) + 1000).toISOString(), reps: 10, rpe: null });
   expect(after.ended_at).toBe(before.ended_at);
   expect(after.template_snapshot).toEqual(before.template_snapshot);
 });
@@ -472,7 +474,7 @@ test('an active workout older than the first page still restores its session and
   await page.getByRole('textbox', { name: 'Reps', exact: true }).fill('9');
   await page.evaluate(() => {
     const active = JSON.parse(localStorage.getItem('qa-workouts')).find(row => row.id === 'qa-active');
-    active.performed_on = '2026-01-01'; active.started_at = '2026-01-01T12:00:00Z';
+    active.performed_on = '2026-01-01'; active.started_at = new Date(Date.now() - 3600000).toISOString();
     const rows = Array.from({ length: 30 }, (_, i) => ({ id: 'newer-' + i, user_id: 'qa-user-a',
       name: 'Newer ' + i, performed_on: '2026-10-01', started_at: null, ended_at: '2026-10-01T13:00:00Z', workout_sets: [] }));
     localStorage.setItem('qa-workouts', JSON.stringify([...rows, active]));

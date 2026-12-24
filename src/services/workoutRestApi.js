@@ -47,6 +47,11 @@ export const workoutRestApi = {
     return safe;
   },
   async cancel(workoutId = null, expectedUserId, guard) { const session = await identity(expectedUserId, guard); result(await supabase.rpc('cancel_workout_web_rest', { p_workout_id: workoutId }).setHeader('Authorization', `Bearer ${session.access_token}`)); },
+  async adjust(workoutId, seconds, expectedUserId, guard) {
+    const session = await identity(expectedUserId, guard);
+    const rows = result(await supabase.rpc('adjust_workout_web_rest', { p_workout_id: workoutId, p_seconds: seconds }).setHeader('Authorization', `Bearer ${session.access_token}`));
+    return rows?.[0] || null;
+  },
   async enableNotifications(expectedUserId,{reconnect=false,isCurrent}={}) {
     const guard = { isCurrent };
     assertCurrent(guard);

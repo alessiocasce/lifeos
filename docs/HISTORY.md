@@ -3,6 +3,17 @@
 Newest-first release and handoff log moved verbatim from `PROJECT_CONTEXT.md`.
 The current architecture and module reference stays in `PROJECT_CONTEXT.md`.
 
+## Training reliability, progress and targets (2026-12-24)
+
+Sets now have client IDs, a per-account offline queue and a change journal, so a
+lost response, a dropped connection or a slow refresh no longer loses or repeats a
+set. End Workout confirms and can be undone. Forgotten workouts no longer take over
+Live. Adds the Progress page, template targets, notes and supersets, rest sound and
+15-second steps, and 39 more exercises. The MCP reads the newest sets, the Companion
+reads past 1,000 rows, and both follow catalog identity, muscle and load type.
+Two additive migrations, `20261224100000` and `20261224101000`, which the owner
+reported applied before the push to `main`. No `schema.sql` rerun required.
+
 ## UI refinement release (2026-11-19)
 
 Dock-only correction after `aa9cb18`: replace the implicit fixed frame bottom

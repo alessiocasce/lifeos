@@ -95,7 +95,7 @@ test('last time, counters, catalog override, options, set editing/deletion, end 
   await field(page,'Name').fill('Renamed workout');
   await page.getByRole('button',{name:'Save changes'}).click();
   await expect(page.getByRole('heading',{name:'Renamed workout'})).toBeVisible();
-  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'End Workout',exact:true}).click();
+  await page.getByRole('button',{name:'End Workout',exact:true}).click();await page.getByRole('button',{name:'Finish workout',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Workout completed!',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'History',exact:true}).click();
   await expect(page.getByRole('button',{name:/Renamed workout/})).toBeVisible();
@@ -116,7 +116,7 @@ test('Manage is a saved-template library with a focused notes-free editor',async
   await create.getByRole('button',{name:'Create template',exact:true}).click();
   await page.getByRole('button',{name:'Your templates',exact:true}).click();
   await expect(page.getByRole('group',{name:'Add template exercise'})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:/My actual plan/})).toContainText('1 exercises');
+  await expect(page.getByRole('button',{name:/My actual plan/})).toContainText(/1 exercise$/);
   await page.reload();await page.getByRole('button',{name:'Manage',exact:true}).click();
   await expect(page.getByRole('button',{name:/My actual plan/})).toBeVisible();
 });
