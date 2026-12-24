@@ -1,16 +1,16 @@
 # Exercise list update: handoff (2026-12-24)
 
-**Status: migration applied to production and code released from `main` on 2026-12-24. Three names wait for answers.**
+**Status: migration applied to production and code released from `main` on 2026-12-24. The last three names were answered and done the same day.**
 
 - Migration: `supabase/migrations/20261224200000_exercise_typed_names.sql`. It adds 4 exercises, reactivates 3 and
   converts 13 typed names for every member. Applied and recorded in the
   ledger as `20261224200000` after a scoped backup outside Git: 113 sets converted, 19 left, nothing else changed.
   Never edit this file again; use a new forward migration.
-- Catalog: 238 entries, 125 active. Test: `scripts/tests/test-typed-exercises.js` (part of `test:community`).
+- Second migration: `20261224210000_exercise_pec_deck.sql`, applied the same day. It adds Pec Deck and converts fly and
+  Leg Curl. No typed names are left in sets, templates or snapshots.
+- Catalog: 239 entries, 126 active. Test: `scripts/tests/test-typed-exercises.js` (part of `test:community`).
 - The full inventory (sets, templates, snapshots, unshared workouts) found no names beyond the table below.
-- **Waiting for members' answers:** fly, Leg Curl, and whether the shrugs weight is one dumbbell or both. These stay
-  as typed. When answers arrive, write a new migration.
-  Leg Curl is also in one template and five workout snapshots. Halving weights needs its own yes from the owner.
+- Changing logged weights needs its own yes from the owner.
 
 ## What the owner asked
 
@@ -37,11 +37,11 @@ From **shared** workouts only, 2026-12-24. Templates, template snapshots and uns
 | russian twist | 3 | new `russian_twist`, bodyweight | Yes: the sets have no weight |
 | reverse curl cable | 15 | new, cable, biceps | Yes, no cable version exists |
 | Fireman Carry | 9 | `farmers_carry` (dumbbells) | Yes, owner; weight typed is one dumbbell; inactive today, must be reactivated |
-| schrugs | 9 | `dumbbell_shrug` | Yes, owner; still finding out if the weight typed is one dumbbell or both |
-| fly | 7 | pec deck, cable or dumbbell | Owner is finding out |
+| schrugs | 9 | `dumbbell_shrug` | Done 2026-12-24 as a data fix: both dumbbells had been typed, now one |
+| fly | 7 | new `pec_deck_fly`, arms extended | Yes, owner; done |
 | dips | 4 | `chest_dip` | Yes, owner |
 | piegamenti rialzati | 4 | `decline_push_up` | Yes, owner: feet raised; must be reactivated |
-| Leg Curl | 3 | seated or lying | Owner is finding out |
+| Leg Curl | 3 | `lying_leg_curl` | Yes, owner; done |
 | Partial Pull over | 3 | new, cable, its own exercise | Yes, owner |
 | Incline Pistol Pulley | 3 | new, cable, unilateral, weight is the stack number: "Kneeling One-Arm Incline Pulldown" / "Pulldown inclinato a un braccio in ginocchio" | Yes, owner; "Incline Pistol Pulley" must be an alias, so search finds it |
 

@@ -45,7 +45,7 @@ try {
   assert.equal(exerciseIdentityKey({exercise_id:oldId}),exerciseIdentityKey({exercise_id:target}));
   assert.equal(exerciseIdentityKey({exercise:'Barbell Curl',exercise_id:null}),exerciseIdentityKey({exercise_id:target}));
   // The app catalog includes the later forward migrations, so compare it with a database that has them.
-  for(const file of ['20261224101000_exercise_catalog_expansion.sql','20261224200000_exercise_typed_names.sql']) await db.exec(`begin;${fs.readFileSync(`supabase/migrations/${file}`,'utf8')}commit;`);
+  for(const file of ['20261224101000_exercise_catalog_expansion.sql','20261224200000_exercise_typed_names.sql','20261224210000_exercise_pec_deck.sql']) await db.exec(`begin;${fs.readFileSync(`supabase/migrations/${file}`,'utf8')}commit;`);
   const labels=[...new Set(exerciseCatalog.flatMap(e=>[e.name_en,e.name_it,...e.aliases]))];
   for(const row of (await db.query('select value,resolve_exercise_id(value) id from unnest($1::text[]) value',[labels])).rows) assert.equal(row.id,resolveExercise(row.value)?.id||null,row.value);
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[users[0]]); await db.exec('set role authenticated');

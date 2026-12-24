@@ -634,6 +634,13 @@ not exist before the first migration, so templates fail to load in the wrong ord
 3. Deploy the code and run the Training checklist in `QA_WORKOUT.md`.
 4. Rollback: redeploy the previous code. The columns, function and catalog rows can stay.
 
+## Pec Deck (2026-12-24)
+
+1. After `20261224200000` and a scoped backup, apply only `supabase/migrations/20261224210000_exercise_pec_deck.sql`, in one
+   transaction, before the frontend. It stops if more than one member typed "fly" or "Leg Curl". No `schema.sql` rerun.
+2. Verify 239 catalog entries, 126 active, and no set without `exercise_id`.
+3. Deploy the code. "pec deck" must find Pec Deck first; "pectoral machine" must find Pectoral Machine.
+
 ## Typed Exercise Names (2026-12-24)
 
 1. Take a scoped backup outside Git of `workouts`, `workout_sets` and `workout_template_exercises`.

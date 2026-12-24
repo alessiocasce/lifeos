@@ -3,6 +3,12 @@
 Newest-first release and handoff log moved verbatim from `PROJECT_CONTEXT.md`.
 The current architecture and module reference stays in `PROJECT_CONTEXT.md`.
 
+## Pec Deck, and the last typed names (2026-12-24)
+
+Pec Deck (arms extended) is now separate from Pectoral Machine (elbows at 90 degrees), and "pec deck fly" finds it. The
+last two typed names, fly and Leg Curl, became Pec Deck and Lying Leg Curl, so no logged set is hand-typed any more.
+Migration `20261224210000_exercise_pec_deck.sql` was applied to production on 2026-12-24. Catalog: 239 total, 126 active.
+
 ## Hand-typed exercises become standard (2026-12-24)
 
 13 typed names are converted for every member, in logged sets, templates and workout snapshots. The catalog gains 4

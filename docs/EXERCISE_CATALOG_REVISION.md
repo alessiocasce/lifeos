@@ -1,5 +1,12 @@
 # Exercise Catalog Revision — 2026-10-30
 
+## Pec Deck (2026-12-24, migration applied)
+
+`20261224210000_exercise_pec_deck.sql` adds `pec_deck_fly` (Pec Deck, arms extended): 239 total, 126 active, 113 inactive.
+The old slug `pec_deck` stays the Pectoral Machine (elbows at 90 degrees); its original names "Pec Deck Fly" and "Croci alla
+pec deck" moved to the new entry (`movedOriginalNames`). It also converts fly and Leg Curl, each typed by one member only;
+both words stay ambiguous and are not aliases.
+
 ## Typed names (2026-12-24, migration applied)
 
 `20261224200000_exercise_typed_names.sql` adds 4 identities, reactivates 3 and converts 13 hand-typed names for all

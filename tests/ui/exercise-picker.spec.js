@@ -72,6 +72,11 @@ test('a typed standard name offers the standard exercise first and keeps your ow
   await expect(options.first()).toHaveAccessibleName('Conventional Barbell Deadlift');
   await searchExercise(page,'incline pistol pulley');
   await expect(options.first()).toHaveAccessibleName('Kneeling One-Arm Incline Pulldown');
+  await searchExercise(page,'pec deck');
+  await expect(options.first()).toHaveAccessibleName('Pec Deck');
+  await searchExercise(page,'pectoral machine');
+  await expect(options.first()).toHaveAccessibleName('Pectoral Machine');
+  await expect(options.filter({hasText:'Pec Deck'})).toHaveCount(0);
   await dialog.getByRole('textbox').blur(); // The footer hides while typing on a phone.
   await dialog.getByRole('button',{name:'Other exercise',exact:true}).click();
   await dialog.getByRole('textbox').fill('Dips');

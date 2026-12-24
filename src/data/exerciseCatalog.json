@@ -237,10 +237,7 @@
     "is_unilateral": false,
     "leaderboard_eligible": false,
     "active": true,
-    "aliases": [
-      "Pec Deck Fly",
-      "Croci alla pec deck"
-    ]
+    "aliases": []
   },
   {
     "id": "fa47a745-4dc1-57ff-a5e3-738efaf4848c",
@@ -411,6 +408,24 @@
     "leaderboard_eligible": false,
     "active": true,
     "aliases": []
+  },
+  {
+    "id": "3869a034-c727-568a-a563-c029961b441b",
+    "slug": "pec_deck_fly",
+    "name_en": "Pec Deck",
+    "name_it": "Pec Deck",
+    "category": "chest",
+    "primary_muscle_group": "chest",
+    "equipment": "machine",
+    "load_type": "machine_display",
+    "uses_external_load": true,
+    "is_unilateral": false,
+    "leaderboard_eligible": false,
+    "active": true,
+    "aliases": [
+      "Pec Deck Fly",
+      "Croci alla pec deck"
+    ]
   },
   {
     "id": "da58b184-0044-5e3f-ae76-e3582252e46a",

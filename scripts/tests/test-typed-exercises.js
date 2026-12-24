@@ -72,6 +72,28 @@ try {
   assert.equal((await db.query("select count(*)::int n from pg_trigger where tgname='typed_timestamp' and tgenabled='O'")).rows[0].n,3);
   console.log('PASS typed exercises: every name converted for two members in sets, templates, snapshots and Community; other fields, timestamps and unanswered names untouched; repeat-safe; refuses conflicts');
 
+  // The two names answered later: each belongs to one member only.
+  const later = `begin;${read('20261224210000_exercise_pec_deck.sql')}commit;`, answers = { fly:'pec_deck_fly', 'leg curl':'lying_leg_curl' };
+  await assert.rejects(db.exec(later),/More than one member typed/); await db.exec('rollback');
+  assert.deepEqual(await capture(),once,'a refused run must change nothing');
+  await db.query("delete from workout_sets where user_id=$1 and lower(trim(exercise)) in ('fly','leg curl')",[users[1]]);
+  await db.query("delete from workout_template_exercises where user_id=$1 and lower(trim(exercise)) in ('fly','leg curl')",[users[1]]);
+  await db.query("update workouts set template_snapshot='[]' where user_id=$1",[users[1]]);
+  const rows = async table => (await db.query(`select * from ${table} order by id`)).rows, old = {};
+  for (const table of tables) old[table] = await rows(table);
+  await db.exec(later);
+  const answered = entry => { const slug = !entry.exercise_id && answers[entry.exercise?.trim().toLowerCase()]; return slug ? { ...entry, exercise:target(slug).name_en, exercise_id:target(slug).id } : entry; };
+  for (const table of tables) assert.deepEqual(await rows(table),old[table].map(row => table === 'workouts' ? { ...row, template_snapshot:row.template_snapshot.map(answered) } : answered(row)),table);
+  const mine = (await db.query('select sets from community_workout_shares where author_id=$1',[users[0]])).rows[0].sets;
+  assert.deepEqual(mine.filter(s => !s.exercise_id).map(s => s.exercise).sort(),['My own thing','schrugs']);
+  assert.equal(mine.filter(s => s.exercise_id === target('pec_deck_fly').id).length,1);
+  const settled = await capture(); await db.exec(later); assert.deepEqual(await capture(),settled);
+  assert.equal((await db.query("select count(*)::int n from pg_trigger where tgname='typed_timestamp' and tgenabled='O'")).rows[0].n,3);
+  for (const name of ['Pec Deck','pec deck fly','Croci alla pec deck']) assert.equal(searchExercises(name)[0]?.slug,'pec_deck_fly',name);
+  assert.equal(searchExercises('Pectoral Machine')[0]?.slug,'pec_deck');
+  assert.equal(resolveExercise('fly'),null); assert.equal(resolveExercise('Leg Curl'),null); // Still ambiguous for everybody else.
+  console.log('PASS Pec Deck is its own exercise; fly and Leg Curl converted for one member, refused for two, repeat-safe');
+
   for (const [name,slug] of names) if (name !== 'piegamenti rialzati') assert.equal(resolveExercise(name)?.slug,slug,name);
   for (const [name,slug] of names) assert.equal(searchExercises(name)[0]?.slug,slug,`search: ${name}`);
   assert.equal(exerciseIdentityKey({ exercise:'deadlift', exercise_id:null }),'legacy:deadlift'); // "Your own" stays possible.

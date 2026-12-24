@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { exerciseGroups, curatedAliases } from '../../src/data/exerciseCatalogSource.js';
-import { activeExerciseSlugs, exerciseOverrides, newExerciseRows } from '../../src/data/exerciseCatalogRevision.js';
+import { activeExerciseSlugs, exerciseOverrides, movedOriginalNames, newExerciseRows } from '../../src/data/exerciseCatalogRevision.js';
 const active = new Set(Object.values(activeExerciseSlugs).flat());
 const comparable = new Set(['barbell_flat_bench_press','barbell_incline_bench_press','barbell_back_squat','barbell_front_squat','barbell_deadlift','barbell_sumo_deadlift','barbell_overhead_press','barbell_romanian_deadlift','dumbbell_flat_bench_press','dumbbell_incline_bench_press']);
 export const catalog = Object.entries({ ...exerciseGroups, cardio: '' }).flatMap(([muscle, rows]) => [rows.trim(),newExerciseRows[muscle]].filter(Boolean).join('\n').split('\n').map(line => {
@@ -15,11 +15,11 @@ export const catalog = Object.entries({ ...exerciseGroups, cardio: '' }).flatMap
   return { id,slug,name_en,name_it,category: muscle,primary_muscle_group: muscle,equipment,load_type,
     uses_external_load: muscle !== 'cardio' && !['bodyweight','rope','boxing_bag','unspecified'].includes(equipment),is_unilateral: /one_arm|single_leg|alternating|bulgarian|lunge|step_up|concentration|bayesian|kickback|cable_hip_/.test(slug),
     leaderboard_eligible: comparable.has(slug),active:active.has(slug),
-    aliases:[...new Set([original_en,original_it,...(curatedAliases[slug] || []),...(slug==='ez_bar_curl' ? ['EZ Bar Curl','Curl con bilanciere'] : [])])].filter(name=>name!==name_en && name!==name_it) };
+    aliases:[...new Set([...(movedOriginalNames.has(slug) ? [] : [original_en,original_it]),...(curatedAliases[slug] || []),...(slug==='ez_bar_curl' ? ['EZ Bar Curl','Curl con bilanciere'] : [])])].filter(name=>name!==name_en && name!==name_it) };
 }));
 assertCatalog();
 function assertCatalog() {
-  if(catalog.length!==238 || active.size!==125 || catalog.filter(e=>e.active).length!==125 || new Set(catalog.map(e=>e.id)).size!==catalog.length || new Set(catalog.map(e=>e.slug)).size!==catalog.length) throw new Error('Catalog identity/count failure');
+  if(catalog.length!==239 || active.size!==126 || catalog.filter(e=>e.active).length!==126 || new Set(catalog.map(e=>e.id)).size!==catalog.length || new Set(catalog.map(e=>e.slug)).size!==catalog.length) throw new Error('Catalog identity/count failure');
 }
 const json = JSON.stringify(catalog,null,2)+'\n';
 // Plain-module subset for serverless functions, which never import the app's JSON.

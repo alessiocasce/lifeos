@@ -1,6 +1,6 @@
 // Approved picker revision. Slugs are immutable historical identities.
 export const activeExerciseSlugs = {
-  chest: `barbell_flat_bench_press dumbbell_flat_bench_press smith_flat_bench_press machine_chest_press barbell_incline_bench_press dumbbell_incline_bench_press smith_incline_bench_press machine_incline_chest_press dumbbell_flat_fly dumbbell_incline_fly dumbbell_decline_fly pec_deck cable_standing_fly cable_low_to_high_fly cable_flat_bench_fly push_up incline_push_up chest_dip assisted_chest_dip incline_bench_cable_flies decline_push_up`.split(' '),
+  chest: `barbell_flat_bench_press dumbbell_flat_bench_press smith_flat_bench_press machine_chest_press barbell_incline_bench_press dumbbell_incline_bench_press smith_incline_bench_press machine_incline_chest_press dumbbell_flat_fly dumbbell_incline_fly dumbbell_decline_fly pec_deck cable_standing_fly cable_low_to_high_fly cable_flat_bench_fly push_up incline_push_up chest_dip assisted_chest_dip incline_bench_cable_flies decline_push_up pec_deck_fly`.split(' '),
   back: `barbell_bent_over_row dumbbell_bent_over_row dumbbell_chest_supported_row machine_chest_supported_row t_bar_row chest_supported_t_bar_row seated_cable_row one_arm_cable_row lat_pulldown pull_up chin_up assisted_pull_up back_extension row_machine pulley_grip_lat_machine cable_partial_pullover kneeling_one_arm_incline_pulldown`.split(' '),
   shoulders: `barbell_overhead_press seated_dumbbell_press machine_shoulder_press dumbbell_lateral_raise one_arm_cable_lateral_raise reverse_pec_deck cable_reverse_fly cable_face_pull barbell_upright_row barbell_shrug dumbbell_shrug`.split(' '),
   biceps: `ez_bar_curl dumbbell_curl incline_dumbbell_curl hammer_curl ez_preacher_curl preacher_hammer_curl dumbbell_preacher_curl cable_curl cable_rope_hammer_curl spider_curl cable_reverse_curl`.split(' '),
@@ -32,8 +32,11 @@ export const exerciseOverrides = {
   barbell_back_squat: { name_en: 'Squat', name_it: 'Squat' },
   leg_press_45: { name_en: 'Leg Press', name_it: 'Leg Press' },
 };
+// Two machines: `pec_deck` is the Pectoral Machine (elbows bent at 90 degrees), `pec_deck_fly` the one with arms extended.
+// The original names of the first now lead to the second.
+export const movedOriginalNames = new Set(['pec_deck']);
 export const newExerciseRows = {
-  chest: 'incline_bench_cable_flies|Incline Bench Cable Flies|Croci ai cavi su panca inclinata|cable',
+  chest: 'incline_bench_cable_flies|Incline Bench Cable Flies|Croci ai cavi su panca inclinata|cable\npec_deck_fly|Pec Deck|Pec Deck|machine',
   back: 'row_machine|Row Machine|Rematore alla macchina|machine\npulley_grip_lat_machine|Pulley Grip Lat Machine|Lat Machine presa pulley|cable\ncable_partial_pullover|Partial Cable Pullover|Pullover parziale al cavo|cable\nkneeling_one_arm_incline_pulldown|Kneeling One-Arm Incline Pulldown|Pulldown inclinato a un braccio in ginocchio|cable',
   biceps: 'preacher_hammer_curl|Preacher Hammer Curl|Curl a martello alla panca Scott|dumbbell\ncable_reverse_curl|Cable Reverse Curl|Curl inverso al cavo|cable',
   hamstrings: 'machine_romanian_deadlift|Machine Romanian Deadlift|Stacco rumeno alla macchina|machine',

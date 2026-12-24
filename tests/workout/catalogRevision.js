@@ -13,13 +13,14 @@ export async function testCatalogRevision(db) {
   const expansion=fs.readFileSync('supabase/migrations/20261224101000_exercise_catalog_expansion.sql','utf8');
   await db.exec(expansion);await db.exec(expansion);
   assert.deepEqual((await db.query('select to_jsonb(s) row from workout_sets s order by id')).rows,historicalBefore);
-  const typed=fs.readFileSync('supabase/migrations/20261224200000_exercise_typed_names.sql','utf8').split('\nlock table ')[0]; // Catalog half; test-typed-exercises.js covers the conversion.
-  await db.exec(`begin;${typed}commit;`);
+  for(const file of ['20261224200000_exercise_typed_names.sql','20261224210000_exercise_pec_deck.sql']) { // Catalog half; test-typed-exercises.js covers the conversion.
+    await db.exec(`begin;${fs.readFileSync(`supabase/migrations/${file}`,'utf8').split('\nlock table ')[0]}commit;`);
+  }
   const fields=['id','slug','name_en','name_it','category','primary_muscle_group','equipment','load_type','uses_external_load','is_unilateral','leaderboard_eligible','active'];
   const stored=(await db.query(`select ${fields.join(',')} from exercise_catalog order by slug`)).rows;
   assert.deepEqual(stored,exerciseCatalog.map(e=>Object.fromEntries(fields.map(k=>[k,e[k]]))).sort((a,b)=>a.slug<b.slug?-1:1),'database and app catalogs must match');
-  const expected={chest:21,back:17,shoulders:11,biceps:11,triceps:8,quadriceps:9,hamstrings:5,glutes:9,calves:6,core:14,full_body:4,cardio:10};
-  assert.equal(exerciseCatalog.length,238);
+  const expected={chest:22,back:17,shoulders:11,biceps:11,triceps:8,quadriceps:9,hamstrings:5,glutes:9,calves:6,core:14,full_body:4,cardio:10};
+  assert.equal(exerciseCatalog.length,239);
   assert.equal(exerciseCatalog.filter(e=>!e.active).length,113);
   assert.deepEqual(Object.fromEntries(Object.keys(expected).map(c=>[c,exerciseCatalog.filter(e=>e.active&&e.category===c).length])),expected);
   const oldSQL=fs.readFileSync('supabase/migrations/20261029211303_social_training_catalog.sql','utf8');
@@ -96,5 +97,5 @@ export async function testCatalogRevision(db) {
   await db.query('delete from workout_sets where id=$1',[unknown]);
   assert.equal((await db.query("select count(*)::int n from pg_trigger where tgname='revision_timestamp' and tgenabled='O'")).rows[0].n,3);
   assert.equal((await db.query("select has_function_privilege('authenticated','public.apply_owner_exercise_revision_v2(uuid)','EXECUTE') allowed")).rows[0].allowed,false);
-  console.log('PASS 238/125/113 catalog, expansion parity and idempotency, confirmed EZ curl reconciliation, source preservation, all original catalog IDs, SQL/JS alias parity, 29 owner mappings, timestamp/snapshot preservation, isolation, idempotency and fail-closed conflicts');
+  console.log('PASS 239/126/113 catalog, expansion parity and idempotency, confirmed EZ curl reconciliation, source preservation, all original catalog IDs, SQL/JS alias parity, 29 owner mappings, timestamp/snapshot preservation, isolation, idempotency and fail-closed conflicts');
 }

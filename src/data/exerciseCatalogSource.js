@@ -255,6 +255,7 @@ export const curatedAliases = {
   one_arm_lat_pulldown: ['Single Hand Pulldown'],
   one_arm_cable_row: ['Pulley Singolo'],
   // Names members typed by hand, confirmed by the owner on 2026-12-24.
+  pec_deck_fly: ['Pec Deck Fly', 'Croci alla pec deck'],
   machine_hip_adduction: ['Adductor'],
   seated_leg_curl: ['Leg curl seduto'],
   pulley_grip_lat_machine: ['Lat machine grip pulley'],
