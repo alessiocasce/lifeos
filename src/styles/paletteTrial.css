@@ -11,7 +11,9 @@
   --ui-selected: #333e50;
 }
 
-.lifeos-shell[data-workspace]:is([data-workspace='community'], [data-workspace='workout'], [data-workspace='assistant'], [data-workspace='settings']) {
+/* Every screen shares one palette, so moving between them never changes the background.
+   The repeated attribute outranks the older per-screen colours. */
+.lifeos-shell[data-workspace][data-workspace] {
   --canvas: var(--ui-canvas);
   --surface: var(--ui-surface);
   --raised: var(--ui-raised);
@@ -22,7 +24,7 @@
   background: var(--ui-canvas);
   color: var(--ui-ink);
 }
-.lifeos-shell[data-workspace]:is([data-workspace='community'], [data-workspace='workout'], [data-workspace='assistant'], [data-workspace='settings']) .workspace-header {
+.lifeos-shell[data-workspace][data-workspace] .workspace-header {
   background: color-mix(in srgb, var(--ui-canvas) 95%, transparent);
   border-bottom-color: var(--ui-line);
 }

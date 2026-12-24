@@ -1,0 +1,23 @@
+/* Shared touch, type and shape for Command and the record screens. Training, Community,
+   Companion and Settings own these details in their own files and are left out on purpose. */
+.lifeos-shell:not([data-workspace='workout'], [data-workspace='community'], [data-workspace='assistant'], [data-workspace='settings']) .workspace-content {
+  /* Answer the press at once; let the release settle. */
+  & button:not(:disabled) { transition: opacity 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out; }
+  & button:not(:disabled):active { opacity: .6; transition-duration: 0ms; }
+
+  & :is(button, input, select, textarea):not([type='checkbox'], [type='radio'], [type='range']), & .health-field { border-radius: 10px; }
+  & .health-field :is(input, select, textarea) { border-radius: 4px; }
+
+  /* Large text is set tighter; the smallest sizes were hard to read. */
+  & :is(h1, h2) { letter-spacing: -.017em; }
+  & :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) { font-size: .75rem; line-height: 1.4; }
+
+  /* Editors sit on the raised surface instead of near-black. */
+  & dialog .bg-\[\#0f0f0f\] { background-color: var(--ui-surface); }
+}
+
+.lifeos-shell .rail-link { border-radius: 10px; transition: background-color 160ms ease-out, color 160ms ease-out; }
+.lifeos-shell .rail-link[aria-current], .lifeos-shell .rail-link:active { background: var(--ui-raised); transition-duration: 0ms; }
+.lifeos-shell .workspace-header h1 { letter-spacing: -.01em; }
+.lifeos-shell .workspace-header .icon-button { border-radius: 10px; }
+.lifeos-shell .workspace-header .icon-button:active { background: var(--ui-raised); }

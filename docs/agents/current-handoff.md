@@ -1,5 +1,17 @@
 # Current session handoff
 
+## Progress sub-pages and shared UI foundations, 2026-12-24
+
+- Progress is an overview with one page per topic (`ProgressPages.jsx`); the user chose it
+  over the single page after comparing both.
+- Progress verdicts never look back more than 12 weeks and ignore a one-rep wobble. Rules
+  and the page's type scale are in the [spec](../specs/training-progress.md).
+- The palette now covers every screen. `src/styles/foundations.css` gives Command, Health,
+  Calendar, Memos, Projects and Finances press feedback, corners, tracking and a 12px
+  minimum. Their layouts have not had an `apple-design` review.
+- Affected browser suites were run in installed Chrome: only the known failures below remain.
+  Not checked: WebKit, a physical iPhone, or the six screens filled with real data.
+
 ## Training fixes and features, 2026-12-24 (read first)
 
 Released from `main` on 2026-12-24. The owner applied both migrations and reported it;

@@ -62,15 +62,47 @@ test('four or five sessions compare the means of two and two, fewer give no verd
   assert.equal(summary(weekly(BENCH, [[100, 1]])).status, 'early');
 });
 
-test('the steady limits sit exactly where the page says', () => {
+test('a small change counts only when every latest session is beyond every first one', () => {
   const status = (exercise, before, after) => summary(weekly(exercise, [before, before, after, after])).status;
-  assert.equal(status(BENCH, [100, 1], [102.5, 1]), 'up');
-  assert.equal(status(BENCH, [100, 1], [102.25, 1]), 'steady');
-  assert.equal(status(BENCH, [100, 1], [97.5, 1]), 'down');
+  assert.equal(status(BENCH, [100, 1], [101, 1]), 'up');
+  assert.equal(status(BENCH, [100, 1], [100.9, 1]), 'steady');
+  assert.equal(status(BENCH, [100, 1], [99, 1]), 'down');
   assert.equal(status('Pull-Up', [0, 8], [0, 9]), 'up');
   assert.equal(status('Pull-Up', [0, 8], [0, 8]), 'steady');
   assert.equal(status('Plank', [0, 100], [0, 105]), 'up');
   assert.equal(status('Plank', [0, 100], [0, 104]), 'steady');
+  // Overlapping sessions: medians 100 to 103.4 stay steady, with a reason; 103.5 is enough alone.
+  const overlap = end => summary(weekly(BENCH, [[100, 1], [100, 1], [104, 1], [99, 1], [end, 1], [end, 1]]));
+  assert.deepEqual([overlap(103.4).status, overlap(103.4).comparison.overlap, overlap(103.5).status, overlap(103.5).comparison.overlap], ['steady', true, 'up', false]);
+  assert.equal(summary(weekly(BENCH, [[100, 1], [100, 1], [100, 1], [100, 1], [100, 1], [100, 1]])).comparison.overlap, false);
+});
+
+test('one rep more or less now and then is not a trend', () => {
+  // 60 kg throughout: 10, 10, 9 against 9, 10, 9 reps is 80 to 78 kg, one rep.
+  const load = summary(weekly('Lat Pulldown', [[60, 10], [60, 10], [60, 9], [60, 9], [60, 10], [60, 9]]));
+  assert.deepEqual([load.comparison.from, load.comparison.to, load.status], [80, 78, 'steady']);
+  const reps = summary(weekly('Pull-Up', [[0, 10], [0, 10], [0, 9], [0, 9], [0, 10], [0, 9]]));
+  assert.deepEqual([reps.comparison.change, reps.status], [-1, 'steady']);
+});
+
+test('the same shown change gets the same verdict, whatever its hidden decimals', () => {
+  const at = end => compareEnds([1000, 1000, 1040, 990, end, end].map(value => ({ value })), { better: 1, relative: true, clear: 3.5, held: 1 }).status;
+  // 3.46% and 3.54% both show as 3.5%.
+  assert.deepEqual([at(1034.6), at(1035.4), at(1034.4)], ['up', 'up', 'steady']);
+});
+
+test('long periods judge the last 12 weeks and keep the long change beside it', () => {
+  // 40 weeks up from 60 to 99 kg, then 12 weeks down to 87.
+  const rows = Array.from({ length: 52 }, (_, index) => [index < 40 ? 60 + index : 99 - (index - 39), 1]), sets = weekly(BENCH, rows, '2025-12-29');
+  for (const range of ['1y', 'all']) {
+    const result = summary(sets, range);
+    assert.equal(result.status, 'down', range);
+    assert.deepEqual([result.comparison.from, result.comparison.to, result.long.from, result.long.to], [98, 88, 61, 88], range);
+    assert.equal(result.points[result.comparison.start].date, '2026-09-28', range);
+  }
+  assert.equal(summary(sets, '12w').long, null);
+  // Nothing older than 12 weeks: there is no second change to show.
+  assert.equal(summary(weekly(BENCH, [[100, 1], [100, 1], [110, 1], [110, 1]]), 'all').long, null);
 });
 
 test('less assistance is progress, and more reps count when it does not change', () => {
@@ -117,15 +149,16 @@ test('a new best beats every earlier session; the first and an equal one do not 
   // 2, 9, 16, 23 and 30 November: only the last two are inside 4 weeks.
   const [best] = recentBests([exercise], progressWindow('4w', today));
   assert.deepEqual([best.point.date, best.point.value, best.previous], ['2026-11-30', 110, 105]);
-  assert.equal(recentBests([exercise], progressWindow('all', today))[0].previous, null);
+  assert.equal(recentBests([exercise], progressWindow('all', today))[0].previous, 100); // The first session.
   assert.deepEqual(recentBests([only([set(BENCH, today, 100, 5)])], progressWindow('all', today)), []);
 });
 
 test('an exercise left alone for 12 weeks has no current trend in any period', () => {
   const old = weekly(BENCH, [[100, 1], [90, 1], [80, 1], [70, 1]], '2026-08-03');
   for (const range of ['4w', '12w', '1y', 'all']) assert.equal(summary(old, range).status, 'idle', range);
-  const lastDay = [...old, set(BENCH, '2026-09-28', 70, 1)];
-  assert.equal(summary(lastDay, 'all').status, 'down');
+  // One recent session is not a current trend, but the change over the whole log is still known.
+  const lastDay = [...old, set(BENCH, '2026-09-28', 70, 1)], late = summary(lastDay, 'all');
+  assert.deepEqual([late.status, late.recentCount, late.comparison, late.long.status], ['early', 1, null, 'down']);
   assert.equal(summary(lastDay, '4w').status, 'idle');
 });
 

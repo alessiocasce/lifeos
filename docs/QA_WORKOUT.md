@@ -9,14 +9,18 @@ eight sizes, Italian and English). Fixtures only, never real workouts.
 
 - [ ] The headline counts match the groups. Each change matches the first and last
   sessions listed in the exercise, by the rules in "How this is calculated".
+- [ ] The same weight with one rep more or less stays steady. `1 yr` and `All` judge the last
+  12 weeks and show the longer change below it.
+- [ ] Each row of the overview opens its page. Its count matches the exercises listed there.
+- [ ] New bests shows a violet trophy and a green gain. How this is calculated has no period control.
 - [ ] Less assistance reads as improving. Cardio, volume and weekly sets are never
   green or red. Warmups never count.
 - [ ] 4 weeks, 12 weeks, 1 year and all time change the whole page. The current week
   is lighter and left out of the averages.
 - [ ] Charts answer to mouse, touch and drag, arrow keys, Home, End and Escape. The
   page still scrolls when a swipe starts on a chart.
-- [ ] Phone: an exercise opens over the list. Back and the back gesture return to the
-  same row. Desktop: the panel changes and stays in view.
+- [ ] Phone: scroll the overview, open a page, then an exercise. Back and the back gesture
+  return one step at a time to the same place. Desktop: the overview stays on the left.
 - [ ] A session opens its workout, and Back returns to Progress. Edits, deletions and
   sets waiting to sync show at once.
 - [ ] No workouts, one workout, only old workouts, a slow or failed load, and a failed

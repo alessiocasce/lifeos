@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { formatDate, t } from '../i18n';
-import { compareEnds, daysBetween, exerciseMetrics, exercisePoints, heaviestByReps, inWindow, unusualPoint } from '../utils/trainingProgress';
+import { compareTrend, daysBetween, exerciseMetrics, exercisePoints, heaviestByReps, inWindow, shownChange, shownPercent, unusualPoint } from '../utils/trainingProgress';
 import { formatTrainingNumber } from '../utils/workoutCompletion';
 import { countLabel, workoutDate } from './SharedWorkout';
 import { formatMeasured, formatUnit, formatValue, TrendChart } from './ProgressCharts';
@@ -11,10 +11,10 @@ const signed = (value, text) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${te
 // A percentage of three reps or of an assistance stack would mislead, so those stay in their own unit.
 export function changeText(comparison, metric) {
   if (metric.unit === 'kg' && !metric.absolute && comparison.ratio !== null) {
-    const percent = Math.round(comparison.ratio * 1000) / 10;
+    const percent = shownPercent(comparison.ratio);
     return signed(percent, `${formatTrainingNumber(Math.abs(percent))}%`);
   }
-  const change = Math.round(comparison.change * 100) / 100;
+  const change = shownChange(comparison.change);
   return signed(change, formatMeasured(Math.abs(change), metric));
 }
 export const rangeText = (comparison, metric) => `${formatValue(comparison.from, metric)} → ${formatMeasured(comparison.to, metric)}`;
@@ -38,28 +38,29 @@ function Fact({ label, value, detail }) {
   return <div><dt>{label}</dt><dd><strong>{value}</strong>{detail ? <span>{detail}</span> : null}</dd></div>;
 }
 
-export function ExerciseProgress({ summary, window: period, periodText, spanText, wide, onOpenWorkout, onShowAll }) {
+export function ExerciseProgress({ summary, window: period, periodText, spanText, trendText, wide, onOpenWorkout, onShowAll }) {
   const { exercise } = summary;
   const [metricKey, setMetricKey] = useState(null);
   const [allRows, setAllRows] = useState(false);
   const metrics = exerciseMetrics(exercise), metric = metrics.find(item => item.key === metricKey) || summary.metric;
   const allPoints = useMemo(() => exercisePoints(exercise, metric), [exercise, metric]);
   const points = useMemo(() => inWindow(allPoints, period), [allPoints, period]);
-  const comparison = compareEnds(points, metric), latest = points.at(-1);
+  const { comparison, long } = useMemo(() => compareTrend(points, metric, period), [points, metric, period]), latest = points.at(-1);
   const sessions = useMemo(() => inWindow(exercise.sessions, period).slice().reverse(), [exercise, period]);
   const valueOn = useMemo(() => new Map(points.map(point => [point.date, point.value])), [points]);
   const odd = metric.key === summary.metric.key && metric.unit === 'kg' ? unusualPoint(points) : null;
   const best = metric.better && !metric.top && allPoints.length ? allPoints.findLast(point => point.best) || allPoints[0] : null;
   const since = best ? allPoints.filter(point => point.date > best.date).length : 0;
   const heaviest = exercise.measure === 'load' ? heaviestByReps(exercise) : null;
-  const tone = comparison && ['up', 'down'].includes(comparison.status) ? ` is-${comparison.status}` : '';
+  const tone = comparison && ['up', 'steady', 'down'].includes(comparison.status) ? ` is-${comparison.status}` : '';
   return <article className="progress-exercise" aria-label={exercise.label}>
     <header><h2>{exercise.label}</h2><p>{about(exercise)}</p></header>
     {!sessions.length ? <div className="progress-empty"><p>{t('Not trained {period}. Last time: {date}.', { period: periodText, date: formatDate(summary.lastDate) })}</p>
       <button type="button" className="progress-action" onClick={onShowAll}>{t('Show all time')}</button></div> : <>
       {latest ? <div className="progress-hero">
         <strong className={tone}>{comparison ? changeText(comparison, metric) : formatMeasured(latest.value, metric)}</strong>
-        <p>{comparison ? <b>{rangeText(comparison, metric)}</b> : null}<span>{t(metric.label)}, {comparison ? spanText : workoutDate(latest.date)}</span></p>
+        <p>{comparison ? <b>{rangeText(comparison, metric)}</b> : null}<span>{t(metric.label)}, {comparison ? trendText : workoutDate(latest.date)}</span>
+          {long ? <span>{changeText(long, metric)} ({rangeText(long, metric)}), {spanText}</span> : null}</p>
       </div> : null}
       {metrics.length > 1 ? <div className="progress-measures" role="group" aria-label={t('Measure')}>{metrics.map(item => <button key={item.key} type="button" aria-pressed={item.key === metric.key} onClick={() => setMetricKey(item.key)}>{t(item.label)}</button>)}</div> : null}
       {points.length ? <TrendChart key={`${exercise.key}:${metric.key}:${period.from}`} points={points} metric={metric} comparison={comparison} today={period.today} name={exercise.label} height={wide ? 340 : 280}
@@ -67,7 +68,8 @@ export function ExerciseProgress({ summary, window: period, periodText, spanText
         : <p className="progress-note">{t('No weight was logged in this period.')}</p>}
       <div className="progress-chart-notes">
         {points.some(point => point.best) ? <p><i className="progress-best-key" />{t('New best')}</p> : null}
-        {!comparison && points.length ? <p>{t('A trend needs 4 sessions in the period.')}</p> : null}
+        {!comparison && points.length ? <p>{t(long ? 'A trend needs 4 sessions in the last 12 weeks.' : 'A trend needs 4 sessions in the period.')}</p> : null}
+        {comparison?.overlap ? <p>{t('Steady, because your first and latest sessions overlap.')}</p> : null}
         {metric.better < 0 ? <p>{t('Less assistance is better.')}</p> : null}
         {points.some(point => point.rough) ? <p>{t('Estimates from more than 12 reps are rough.')}</p> : null}
       </div>

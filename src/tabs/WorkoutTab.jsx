@@ -451,7 +451,7 @@ export function WorkoutTab() {
       {liveConfirmation.dialog}
       <div role="group" aria-label={t("Training view")} className="training-views col-span-12 flex gap-1 border-b border-white/10">
         {[['live', 'Live'], ['history', 'History'], ['progress', 'Progress'], ['manage', 'Manage']].map(([view, label]) => (
-          <button key={view} type="button" aria-pressed={trainingView === view} disabled={templateBusy} onClick={() => { if (view !== trainingView) historyLeave.current(() => templateLeave.current(() => { setOpenedFromProgress(false); setProgressView(previous => ({ ...previous, open: false })); setTrainingView(view); })); }} className={`min-h-11 text-sm font-medium ${trainingView === view ? 'border-b-2 border-zinc-200 text-zinc-100' : 'text-zinc-400'}`}>
+          <button key={view} type="button" aria-pressed={trainingView === view} disabled={templateBusy} onClick={() => { if (view !== trainingView) historyLeave.current(() => templateLeave.current(() => { setOpenedFromProgress(false); setProgressView(previous => ({ ...previous, page: null, open: false })); setTrainingView(view); })); }} className={`min-h-11 text-sm font-medium ${trainingView === view ? 'border-b-2 border-zinc-200 text-zinc-100' : 'text-zinc-400'}`}>
             {t(label)}
           </button>
         ))}

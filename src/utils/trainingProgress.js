@@ -28,7 +28,8 @@ export function progressWindow(range, today) {
   const thisWeek = weekDates(today)[0];
   // An exercise left alone for 12 weeks has no current trend, however long the period.
   const recent = addDays(thisWeek, -84);
-  return { today, thisWeek, weeks, recent, from: weeks ? addDays(thisWeek, -7 * weeks) : null, before: weeks ? addDays(thisWeek, -14 * weeks) : null };
+  // `trend` starts the verdict: never more than 12 weeks back, so an old gain cannot hide a recent loss.
+  return { today, thisWeek, weeks, recent, trend: weeks && weeks < 12 ? addDays(thisWeek, -7 * weeks) : recent, from: weeks ? addDays(thisWeek, -7 * weeks) : null, before: weeks ? addDays(thisWeek, -14 * weeks) : null };
 }
 
 // Loaded workouts are fresher than the history read: they include edits and unsynced sets.
@@ -70,16 +71,19 @@ export function buildExercises(sets) {
 const rankAs = measure => measure === 'added' ? 'bodyweight' : measure;
 export const topSet = (sets, measure) => bestPerformance(sets, rankAs(measure));
 
+// `clear` is more than one rep can explain and counts alone. `held` is smaller and counts
+// only when every latest session is beyond every first one. Weight on the bar does not
+// wobble like reps do, so assistance and added weight need no second limit.
 const METRICS = {
-  e1rm: { key: 'e1rm', label: 'Estimated 1RM', unit: 'kg', better: 1, relative: .025, value: set => estimateOneRepMax(set.weight, set.reps) },
-  weight: { key: 'weight', label: 'Top weight', unit: 'kg', digits: 2, better: 1, relative: .025, value: set => weight(set) || null },
+  e1rm: { key: 'e1rm', label: 'Estimated 1RM', unit: 'kg', better: 1, relative: true, clear: 3.5, held: 1, value: set => estimateOneRepMax(set.weight, set.reps) },
+  weight: { key: 'weight', label: 'Top weight', unit: 'kg', digits: 2, better: 1, relative: true, clear: 2.5, held: 1, value: set => weight(set) || null },
   volume: { key: 'volume', label: 'Volume', unit: 'kg', better: 0, total: true, value: set => weight(set) * reps(set) || null },
-  reps: { key: 'reps', label: 'Most reps', unit: 'reps', better: 1, absolute: 1, value: set => weight(set) > 0 ? null : reps(set) },
-  topReps: { key: 'topReps', label: 'Reps on the top set', unit: 'reps', better: 1, absolute: 1, top: true, value: reps },
+  reps: { key: 'reps', label: 'Most reps', unit: 'reps', better: 1, absolute: true, clear: 2, held: 1, value: set => weight(set) > 0 ? null : reps(set) },
+  topReps: { key: 'topReps', label: 'Reps on the top set', unit: 'reps', better: 1, absolute: true, clear: 2, held: 1, top: true, value: reps },
   totalReps: { key: 'totalReps', label: 'Total reps', unit: 'reps', better: 0, total: true, value: reps },
-  added: { key: 'added', label: 'Added weight', unit: 'kg', digits: 2, better: 1, absolute: 1, value: weight },
-  assistance: { key: 'assistance', label: 'Assistance', unit: 'kg', digits: 2, better: -1, absolute: 1, value: weight },
-  hold: { key: 'hold', label: 'Longest hold', unit: 's', better: 1, relative: .05, value: reps },
+  added: { key: 'added', label: 'Added weight', unit: 'kg', digits: 2, better: 1, absolute: true, clear: 1, held: 1, value: weight },
+  assistance: { key: 'assistance', label: 'Assistance', unit: 'kg', digits: 2, better: -1, absolute: true, clear: 1, held: 1, value: weight },
+  hold: { key: 'hold', label: 'Longest hold', unit: 's', better: 1, relative: true, clear: 10, held: 5, value: reps },
   totalHold: { key: 'totalHold', label: 'Total time', unit: 's', better: 0, total: true, value: reps },
   minutes: { key: 'minutes', label: 'Time', unit: 'min', better: 0, total: true, value: reps },
 };
@@ -128,29 +132,42 @@ export function thinPoints(points, limit = 24) {
 
 export const inWindow = (points, window) => window.from ? points.filter(point => point.date >= window.from) : points;
 
-// The start of the period against its end, robust to one odd day.
+// The change exactly as the page shows it, so a verdict never depends on hidden decimals.
+export const shownPercent = ratio => Math.round(ratio * 1000) / 10;
+export const shownChange = change => Math.round(change * 100) / 100;
+
+// The start of the points against their end, robust to one odd day.
 export function compareEnds(points, metric) {
   if (points.length < 4) return null;
   const count = points.length >= 6 ? 3 : 2, middle = count === 3 ? median : mean;
-  const from = middle(points.slice(0, count).map(point => point.value)), to = middle(points.slice(-count).map(point => point.value));
-  const change = to - from, ratio = from > 0 ? change / from : null;
-  const size = metric.relative ? Math.abs(ratio ?? 0) / metric.relative : Math.abs(change) / metric.absolute;
-  // 1e-9 keeps 2.5% of a decimal weight from missing its own threshold.
-  const status = !metric.better ? 'neutral' : size < 1 - 1e-9 ? 'steady' : change * metric.better > 0 ? 'up' : 'down';
-  return { count, from, to, change, ratio, status };
+  const first = points.slice(0, count).map(point => point.value), last = points.slice(-count).map(point => point.value);
+  const from = middle(first), to = middle(last), change = to - from, ratio = from > 0 ? change / from : null;
+  const size = Math.abs(metric.relative ? shownPercent(ratio ?? 0) : shownChange(change));
+  const held = change > 0 ? Math.min(...last) > Math.max(...first) : Math.max(...last) < Math.min(...first);
+  const moved = size >= metric.clear || (held && size >= metric.held);
+  const status = !metric.better ? 'neutral' : !moved ? 'steady' : change * metric.better > 0 ? 'up' : 'down';
+  // A visible change that is still called steady needs a reason on the page.
+  return { count, from, to, change, ratio, status, overlap: status === 'steady' && size >= metric.held };
+}
+
+// The verdict, and for periods over 12 weeks also the change over the whole period.
+export function compareTrend(points, metric, window) {
+  const start = points.findIndex(point => point.date >= window.trend), recent = start < 0 ? [] : points.slice(start);
+  const comparison = compareEnds(recent, metric);
+  return { comparison: comparison && { ...comparison, start }, sessions: recent.length, long: start === 0 ? null : compareEnds(points, metric) };
 }
 
 export function summarizeExercise(exercise, window) {
   const metrics = exerciseMetrics(exercise);
-  let metric = metrics[0], points = inWindow(exercisePoints(exercise, metric), window), comparison = compareEnds(points, metric);
-  if (comparison?.status === 'steady' && ['added', 'assistance'].includes(metric.key)) {
-    const repPoints = inWindow(exercisePoints(exercise, METRICS.topReps), window), repComparison = compareEnds(repPoints, METRICS.topReps);
-    if (repComparison && repComparison.status !== 'steady') { metric = METRICS.topReps; points = repPoints; comparison = repComparison; }
+  let metric = metrics[0], points = inWindow(exercisePoints(exercise, metric), window), trend = compareTrend(points, metric, window);
+  if (trend.comparison?.status === 'steady' && ['added', 'assistance'].includes(metric.key)) {
+    const repPoints = inWindow(exercisePoints(exercise, METRICS.topReps), window), repTrend = compareTrend(repPoints, METRICS.topReps, window);
+    if (repTrend.comparison && repTrend.comparison.status !== 'steady') { metric = METRICS.topReps; points = repPoints; trend = repTrend; }
   }
-  const latest = exercise.sessions.at(-1);
-  const active = latest.date >= (window.from > window.recent ? window.from : window.recent);
+  const { comparison } = trend, latest = exercise.sessions.at(-1);
+  const active = latest.date >= window.trend;
   const status = !active ? 'idle' : exercise.measure === 'minutes' ? 'cardio' : comparison?.status || 'early';
-  return { exercise, metric, points, comparison, status, lastDate: latest.date, lastSet: topSet(latest.sets, exercise.measure),
+  return { exercise, metric, points, comparison, long: trend.long, recentCount: trend.sessions, status, lastDate: latest.date, lastSet: topSet(latest.sets, exercise.measure),
     score: comparison ? Math.abs(comparison.ratio ?? comparison.change) : 0 };
 }
 
@@ -170,7 +187,8 @@ export function recentBests(exercises, window) {
     const points = exercisePoints(exercise, metric), latest = points.filter(point => point.best && (!window.from || point.date >= window.from)).at(-1);
     if (!latest) return [];
     const earlier = window.from ? points.filter(point => point.date < window.from) : [];
-    const previous = earlier.length ? earlier.reduce((best, point) => (point.value - best) * metric.better > 0 ? point.value : best, earlier[0].value) : null;
+    // With nothing before the period, the gain is counted from the first session.
+    const previous = earlier.reduce((best, point) => (point.value - best) * metric.better > 0 ? point.value : best, points[0].value);
     return [{ key: exercise.key, exercise, metric, point: latest, previous }];
   }).sort((a, b) => b.point.date.localeCompare(a.point.date) || a.exercise.label.localeCompare(b.exercise.label));
 }

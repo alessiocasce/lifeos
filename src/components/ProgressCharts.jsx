@@ -134,7 +134,7 @@ export function TrendChart({ points, metric, comparison, today, name, height, de
       points.forEach((point, item) => { if (!item || gaps.has(item - 1)) solid.push([]); solid.at(-1).push(`${places[item].toFixed(1)},${y(point.value).toFixed(1)}`); });
       return <>
         {ticks.map(tick => <g key={tick}><line className={tick === 0 ? 'progress-base' : 'progress-grid'} x1="0" x2={plot} y1={y(tick)} y2={y(tick)} /><text x={width} y={y(tick) + 4} textAnchor="end">{formatTrainingNumber(tick)}</text></g>)}
-        {comparison && !metric.total ? <>{band(0, comparison.count - 1, t('First {count}', { count: comparison.count }))}{band(points.length - comparison.count, points.length - 1, t('Last {count}', { count: comparison.count }))}</> : null}
+        {comparison && !metric.total ? <>{band(comparison.start, comparison.start + comparison.count - 1, t('First {count}', { count: comparison.count }))}{band(points.length - comparison.count, points.length - 1, t('Last {count}', { count: comparison.count }))}</> : null}
         {fitLabels(timeLabels(from, today, x, plot), plot).map(item => <text key={item.date} x={item.at} y={height - 4} textAnchor="middle">{item.text}</text>)}
         {index !== null ? <line className="progress-cursor" x1={places[index]} x2={places[index]} y1={CALLOUT - 4} y2={bottom} /> : null}
         {metric.total ? points.map((point, item) => <path key={point.date} className={`progress-bar${index !== null && index !== item ? ' is-quiet' : ''}`} d={barPath(places[item] - bar / 2, bar, y(point.value), bottom)} />) : <>

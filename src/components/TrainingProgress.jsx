@@ -3,37 +3,11 @@ import { ArrowLeft } from 'lucide-react';
 import { t, useLanguage } from '../i18n';
 import { useTrainingHistory } from '../hooks/useTrainingHistory';
 import { buildExercises, countedSets, muscleSets, PROGRESS_GROUPS, PROGRESS_RANGES, progressOverview, progressWindow, recentBests, trainingWeeks } from '../utils/trainingProgress';
-import { countLabel, workoutDate } from './SharedWorkout';
-import { changeText, ExerciseProgress, muscleName, rangeText, setText } from './ExerciseProgress';
-import { formatMeasured, formatValue, Sparkline, WeeksChart } from './ProgressCharts';
+import { ExerciseProgress } from './ExerciseProgress';
+import { ProgressHub, ProgressPage } from './ProgressPages';
 import '../styles/trainingProgress.css';
 
-const GROUP_LABELS = { up: 'Improving', steady: 'Steady', down: 'Declining', cardio: 'Cardio', early: 'Too early to tell', idle: 'Not trained recently' };
-const ROWS = 5, WIDE = 860, ROOMY = 600;
-
-function ExerciseRow({ summary, selected, chart, onOpen }) {
-  const { exercise, metric, points, comparison, status, lastDate, lastSet } = summary;
-  const judged = ['up', 'steady', 'down'].includes(status), latest = points.at(-1);
-  return <li><button type="button" className={`progress-row${status === 'idle' ? ' is-idle' : ''}`} data-exercise={exercise.key} aria-current={selected || undefined} onClick={() => onOpen(exercise.key)}>
-    <span className="progress-row-name"><strong>{exercise.label}</strong><small>{workoutDate(lastDate)}, {setText(lastSet, exercise.measure)}</small></span>
-    {status === 'idle' ? null : <><Sparkline points={points} metric={metric} status={status} width={chart} />
-    <span className={`progress-row-change is-${status}`}>{judged ? <><strong>{changeText(comparison, metric)}</strong><small>{rangeText(comparison, metric)}</small></>
-      : latest ? <><strong>{formatMeasured(latest.value, metric)}</strong><small>{countLabel(points.length, 'session', 'sessions')}</small></> : null}</span></>}
-  </button></li>;
-}
-
-function Ledger({ groups, selected, chart, expanded, onExpand, onOpen }) {
-  const allIdle = PROGRESS_GROUPS.every(key => key === 'idle' || !groups[key].length);
-  return <div className="progress-ledger">{PROGRESS_GROUPS.filter(key => groups[key].length).map(key => {
-    const rows = groups[key], limit = key === 'idle' && !allIdle ? 0 : ROWS, open = expanded[key] || rows.length <= limit;
-    const visible = open ? rows : rows.slice(0, limit);
-    return <section key={key} aria-label={t(GROUP_LABELS[key])}>
-      <h3 className={`progress-group is-${key}`}><span>{t(GROUP_LABELS[key])}</span> {rows.length}</h3>
-      {visible.length ? <ul>{visible.map(summary => <ExerciseRow key={summary.exercise.key} summary={summary} selected={summary.exercise.key === selected} chart={chart} onOpen={onOpen} />)}</ul> : null}
-      {open ? null : <button type="button" className="progress-action" onClick={() => onExpand(key)}>{limit ? t('Show {count} more', { count: rows.length - limit }) : t('Show')}</button>}
-    </section>;
-  })}</div>;
-}
+const WIDE = 860, ROOMY = 600;
 
 function headline({ groups, judged }) {
   if (!judged) return t('Not enough sessions for a trend yet');
@@ -43,54 +17,10 @@ function headline({ groups, judged }) {
 }
 
 function subline({ groups, judged }, periodText) {
-  if (!judged) return t('A trend needs 4 sessions of the same exercise in the period.');
+  if (!judged) return t('A trend needs 4 sessions of the same exercise, {period}.', { period: periodText });
   const rest = [[groups.steady.length, groups.steady.length === 1 ? '1 steady' : '{count} steady'], [groups.down.length, '{count} down']].filter(([count]) => count);
   const counts = groups.up.length && rest.length ? `${rest.map(([count, text]) => t(text, { count })).join(', ')}. ` : '';
   return `${counts}${t('Your first sessions against your latest, {period}.', { period: periodText })}`;
-}
-
-function Weeks({ weeks }) {
-  const { columns, average, before } = weeks;
-  const stat = (value, label, previous) => <div><strong>{formatValue(value)} {t(label)}</strong><span>{previous === null ? t('a week') : t('a week, {value} before', { value: formatValue(previous) })}</span></div>;
-  return <section className="progress-weeks" aria-label={t('Training weeks')}><h3>{t('Training weeks')}</h3>
-    {average ? <div className="progress-stats">{stat(average.days, average.days === 1 ? 'day' : 'days', before?.days ?? null)}{stat(average.sets, average.sets === 1 ? 'set' : 'sets', before?.sets ?? null)}</div>
-      : <p className="progress-sub">{t('Averages start after your first full week.')}</p>}
-    <WeeksChart columns={columns} />
-  </section>;
-}
-
-function Muscles({ muscles, periodWeeks }) {
-  const { rows, weeks, compared } = muscles;
-  const longest = Math.max(1, ...rows.map(row => Math.max(row.perWeek ?? row.current, row.before ?? 0)));
-  return <section aria-label={t('Sets by muscle')}><h3>{t('Sets by muscle')}</h3>
-    <table className="progress-muscles"><thead><tr><th scope="col"><span className="sr-only">{t('Muscle')}</span></th><td />{weeks ? <th scope="col">{t('Per week')}</th> : null}<th scope="col">{t('This week')}</th></tr></thead>
-      <tbody>{rows.map(row => <tr key={row.muscle}><th scope="row">{muscleName(row.muscle)}</th>
-        <td><span className="progress-track"><i style={{ width: `${(row.perWeek ?? row.current) / longest * 100}%` }} />{compared ? <b style={{ left: `${row.before / longest * 100}%` }} /> : null}</span></td>
-        {weeks ? <td>{formatValue(row.perWeek)}</td> : null}<td>{row.current}</td></tr>)}</tbody></table>
-    <p className="progress-sub">{t('Each set counts once, for its main muscle.')}{compared ? ` ${t('White mark: the {count} weeks before.', { count: periodWeeks })}` : ''}</p>
-  </section>;
-}
-
-function Bests({ bests, all, onExpand, onOpen }) {
-  if (!bests.length) return null;
-  return <section className="progress-bests" aria-label={t('New bests')}><h3>{t('New bests')}</h3>
-    <ul>{(all ? bests : bests.slice(0, ROWS)).map(({ key, exercise, metric, point, previous }) => <li key={key}><button type="button" onClick={() => onOpen(key)}>
-      <time dateTime={point.date}>{workoutDate(point.date)}</time>
-      <span><strong>{exercise.label}</strong><small>{t(metric.label)} {formatMeasured(point.value, metric)}{previous === null ? '' : `, ${t('was {value}', { value: formatValue(previous, metric) })}`}</small></span>
-      <b>{setText(point.set, exercise.measure)}</b></button></li>)}</ul>
-    {bests.length > ROWS && !all ? <button type="button" className="progress-action" onClick={onExpand}>{t('Show {count} more', { count: bests.length - ROWS })}</button> : null}
-  </section>;
-}
-
-function Method({ truncated }) {
-  return <details className="progress-method"><summary>{t('How this is calculated')}</summary>
-    <p>{t('Only working sets count, never warmups. Two workouts on one day are one session.')}</p>
-    <p>{t('Estimated 1RM is weight × (1 + reps / 30), from the best set of the session.')}</p>
-    <p>{t('The change compares the middle value of your first 3 sessions and of your last 3. With 4 or 5 sessions it uses 2 and 2.')}</p>
-    <p>{t('Improving or down means at least 2.5% for weight, 1 rep, 1 kg of assistance or added weight, or 5% for holds. Less is steady.')}</p>
-    <p>{t('Weekly averages leave out the current week, because it is not finished.')}</p>
-    {truncated ? <p>{t('Based on your most recent 20,000 sets.')}</p> : null}
-  </details>;
 }
 
 function Placeholder() {
@@ -100,9 +30,9 @@ function Placeholder() {
 export function TrainingProgress({ userId, today, sessions, view, onViewChange, onOpenWorkout, notice }) {
   const language = useLanguage();
   const { rows, truncated, error, retry } = useTrainingHistory(userId, sessions);
-  const root = useRef(null), back = useRef(null), pane = useRef(null), returnTo = useRef(null);
+  const root = useRef(null), back = useRef(null), returnTo = useRef(null), lastPage = useRef(null);
   const [width, setWidth] = useState(0);
-  const wide = width >= WIDE, chart = wide ? (width < 1000 ? 56 : 72) : width >= ROOMY ? 160 : width && width < 320 ? 44 : 64;
+  const wide = width >= WIDE, chart = wide ? (width < 1000 ? 72 : 160) : width >= ROOMY ? 160 : width && width < 320 ? 44 : 64;
   const range = PROGRESS_RANGES.find(item => item.key === view.range) || PROGRESS_RANGES[1], periodText = t(range.period);
   const period = useMemo(() => progressWindow(range.key, today), [range.key, today]);
   const sets = useMemo(() => rows ? countedSets(rows, today) : null, [rows, today]);
@@ -123,60 +53,74 @@ export function TrainingProgress({ userId, today, sessions, view, onViewChange, 
     return () => observer.disconnect();
   }, [ready]);
 
-  const all = PROGRESS_GROUPS.flatMap(key => overview.groups[key]);
-  const chosen = all.find(summary => summary.exercise.key === view.exercise);
-  const selected = chosen || (wide ? all[0] : null), detailOnly = Boolean(!wide && view.open && chosen);
+  // Verdicts never look back more than 12 weeks; the period then only adds the longer change.
+  const trendRange = range.weeks && range.weeks < 12 ? range : PROGRESS_RANGES[1];
+  const chosen = PROGRESS_GROUPS.flatMap(key => overview.groups[key]).find(summary => summary.exercise.key === view.exercise);
+  // On a wide screen the overview stays beside the open page; on a narrow one each step covers the last.
+  const showsExercise = Boolean(view.open && chosen), onPage = Boolean(!wide && view.page), beside = useRef(wide);
+  beside.current = wide;
 
-  // The open exercise is one step in browser history, so the back gesture closes it.
+  // A page and an exercise are one step each in browser history, so the back gesture closes them.
   useEffect(() => {
-    const close = () => onViewChange(previous => ({ ...previous, open: false }));
-    window.addEventListener('popstate', close);
+    const step = () => onViewChange(previous => previous.open ? { ...previous, open: false } : beside.current ? previous : { ...previous, page: null });
+    window.addEventListener('popstate', step);
     return () => {
-      window.removeEventListener('popstate', close);
-      if (window.history.state?.progressExercise) window.history.replaceState({}, '');
+      window.removeEventListener('popstate', step);
+      if (window.history.state?.progressStep) window.history.replaceState({}, '');
     };
   }, [onViewChange]);
-  const open = key => {
-    if (!wide) { returnTo.current = { key, scroll: window.scrollY }; window.history.pushState({ progressExercise: true }, ''); }
-    onViewChange(previous => ({ ...previous, exercise: key, open: !wide }));
-    // Far down the page the panel's chart is out of view, and the click would seem to do nothing.
-    if (wide && pane.current?.getBoundingClientRect().top < 0) pane.current.scrollIntoView({ block: 'start' });
+  const pushStep = () => window.history.pushState({ progressStep: true }, '');
+  const openPage = page => {
+    if (!wide) pushStep();
+    // Kept with the view, so Back finds the place even after visiting a workout.
+    onViewChange(previous => ({ ...previous, page, open: false, hubScroll: wide ? 0 : window.scrollY }));
   };
-  const close = () => window.history.state?.progressExercise ? window.history.back() : onViewChange(previous => ({ ...previous, open: false }));
+  const open = key => {
+    returnTo.current = { key, scroll: window.scrollY };
+    pushStep();
+    onViewChange(previous => ({ ...previous, exercise: key, open: true }));
+  };
+  const close = () => window.history.state?.progressStep ? window.history.back() : onViewChange(previous => previous.open ? { ...previous, open: false } : { ...previous, page: null });
+  const restore = (scroll, selector) => {
+    const apply = () => { window.scrollTo(0, scroll); root.current?.querySelector(selector)?.focus({ preventScroll: true }); };
+    apply();
+    // The browser may apply its own scroll position after the history step.
+    requestAnimationFrame(apply);
+  };
   useLayoutEffect(() => {
-    if (detailOnly) { window.scrollTo(0, 0); back.current?.focus({ preventScroll: true }); return; }
+    if (showsExercise) { window.scrollTo(0, 0); back.current?.focus({ preventScroll: true }); return; }
     if (!returnTo.current) return;
     const { key, scroll } = returnTo.current;
     returnTo.current = null;
-    const restore = () => { window.scrollTo(0, scroll); [...(root.current?.querySelectorAll('[data-exercise]') || [])].find(row => row.dataset.exercise === key)?.focus({ preventScroll: true }); };
-    restore();
-    // The browser may apply its own scroll position after the history step.
-    requestAnimationFrame(restore);
-  }, [detailOnly]);
+    restore(scroll, `[data-exercise="${CSS.escape(key)}"]`);
+  }, [showsExercise]);
+  useLayoutEffect(() => {
+    const left = lastPage.current;
+    lastPage.current = onPage ? view.page : null;
+    if (onPage && !left && !showsExercise) { window.scrollTo(0, 0); back.current?.focus({ preventScroll: true }); }
+    if (!onPage && left && !wide) restore(view.hubScroll || 0, `[data-page="${left}"]`);
+  }, [onPage]);
 
   if (!sets) return error ? <div className="training-progress"><p role="alert" className="progress-note">{t(error)} <button type="button" className="progress-action" onClick={retry}>{t('Try again')}</button></p></div> : <Placeholder />;
   if (!sets.length) return <div className="training-progress"><div className="progress-empty"><p>{t('Your progress appears here after your first workout.')}</p></div></div>;
 
   const setRange = key => onViewChange(previous => ({ ...previous, range: key }));
-  // Kept with the view, so returning from an exercise or a workout finds the same list.
-  const expanded = view.expanded || {}, expand = key => onViewChange(previous => ({ ...previous, expanded: { ...previous.expanded, [key]: true } }));
-  const bestsList = <Bests bests={bests} all={expanded.bests} onExpand={() => expand('bests')} onOpen={open} />;
-  const ranges = <div className="progress-ranges" role="group" aria-label={t('Period')}>{PROGRESS_RANGES.map(item => <button key={item.key} type="button" aria-pressed={item.key === range.key} onClick={() => setRange(item.key)}>{t(wide ? item.label : item.short)}</button>)}</div>;
-  const detail = selected ? <ExerciseProgress key={selected.exercise.key} summary={selected} window={period} periodText={periodText} spanText={t(range.span)} wide={wide} onOpenWorkout={onOpenWorkout} onShowAll={() => setRange('all')} /> : null;
-  const active = all.length > overview.groups.idle.length, trained = sets.some(set => !period.from || set.performed_on >= period.from);
+  const page = view.page || (wide ? PROGRESS_GROUPS.find(key => ['up', 'steady', 'down'].includes(key) && overview.groups[key].length) || 'other' : null);
+  const place = PROGRESS_RANGES.indexOf(range);
+  // The method is the same for every period.
+  const ranges = page === 'method' && !showsExercise ? null : <div className="progress-ranges" role="group" aria-label={t('Period')} style={{ '--place': place }}>{PROGRESS_RANGES.map(item => <button key={item.key} type="button" aria-pressed={item === range} onClick={() => setRange(item.key)}>{t(wide ? item.label : item.short)}</button>)}</div>;
+  const active = PROGRESS_GROUPS.some(key => key !== 'idle' && overview.groups[key].length), trained = sets.some(set => !period.from || set.performed_on >= period.from);
+  const title = active ? <><h2>{headline(overview)}</h2><p>{subline(overview, t(trendRange.period))}</p></>
+    : <><h2>{t(range.weeks === 4 ? 'No workouts in the last 4 weeks' : 'No workouts in the last 12 weeks')}</h2>{range.key === 'all' ? null : <p><button type="button" className="progress-action" onClick={() => setRange('all')}>{t('Show all time')}</button></p>}</>;
+  const data = { overview, weeks, muscles, bests, trained };
+  const bar = <div className="progress-detail-bar"><button ref={back} type="button" className="progress-back" onClick={close}><ArrowLeft size={18} aria-hidden="true" />{t('Back')}</button>{wide ? null : ranges}</div>;
+  const content = showsExercise ? <div className="progress-detail">{bar}<ExerciseProgress key={chosen.exercise.key} summary={chosen} window={period} periodText={periodText} spanText={t(range.span)} trendText={t(trendRange.span)} wide={wide} onOpenWorkout={onOpenWorkout} onShowAll={() => setRange('all')} /></div>
+    : page ? <div key={page} className="progress-detail">{wide ? null : bar}<ProgressPage page={page} data={data} trendText={t(trendRange.period)} periodText={periodText} periodWeeks={range.weeks} chart={chart} periodName={t(range.short)} truncated={truncated} onOpen={open} /></div> : null;
+  const overviewPage = <><header className="progress-head">{ranges}<div>{title}</div></header>
+    {wide ? <div className="progress-split"><ProgressHub data={data} current={page} onOpen={openPage} /><div className="progress-stage">{content}</div></div> : <ProgressHub data={data} onOpen={openPage} />}</>;
   return <section ref={root} className={`training-progress${wide ? ' is-wide' : ''}`} aria-label={t('Training progress')} style={{ '--progress-spark': `${chart}px` }}>
     {error ? <p role="alert" className="progress-note">{t('This may be out of date.')} {t(error)} <button type="button" className="progress-action" onClick={retry}>{t('Try again')}</button></p> : null}
     {notice ? <p role="alert" className="progress-note">{t(notice)}</p> : null}
-    {detailOnly ? <div className="progress-detail"><div className="progress-detail-bar"><button ref={back} type="button" className="progress-back" onClick={close}><ArrowLeft size={18} aria-hidden="true" />{t('Back')}</button>{ranges}</div>{detail}</div> : <>
-      <header className="progress-head">{ranges}<div>{active ? <><h2>{headline(overview)}</h2><p>{subline(overview, periodText)}</p></>
-        : <><h2>{t(range.weeks === 4 ? 'No workouts in the last 4 weeks' : 'No workouts in the last 12 weeks')}</h2>{range.key === 'all' ? null : <p><button type="button" className="progress-action" onClick={() => setRange('all')}>{t('Show all time')}</button></p>}</>}</div></header>
-      <div className="progress-main">
-        <div className="progress-side"><Ledger groups={overview.groups} selected={wide ? selected?.exercise.key : null} chart={chart} expanded={expanded} onExpand={expand} onOpen={open} />{wide ? bestsList : null}</div>
-        {wide ? <div ref={pane} className="progress-pane">{detail}</div> : null}
-      </div>
-      {trained ? <div className="progress-totals"><Weeks weeks={weeks} />{muscles.rows.length ? <Muscles muscles={muscles} periodWeeks={range.weeks} /> : null}</div> : null}
-      {wide ? null : bestsList}
-      <Method truncated={truncated} />
-    </>}
+    {wide || !content ? overviewPage : content}
   </section>;
 }

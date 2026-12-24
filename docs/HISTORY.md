@@ -3,6 +3,19 @@
 Newest-first release and handoff log moved verbatim from `PROJECT_CONTEXT.md`.
 The current architecture and module reference stays in `PROJECT_CONTEXT.md`.
 
+## Progress sub-pages, verdicts and shared foundations (2026-12-24)
+
+Progress is now a short overview with one page each for Improving, Steady, Declining,
+Consistency, Sets by muscle, New bests and the method. Back returns to the same scroll
+position at every step, the period control is a sliding capsule, and new bests show their
+gain in colour. It no longer calls a one-rep wobble a trend. A small change counts only when every
+latest session is beyond every first one, limits use the number as shown, and `1 year` and
+`All` judge the last 12 weeks with the longer change beside it. Steady is
+amber. The page has one type scale. Command, Health, Calendar, Memos, Projects and
+Finances now share the palette, press feedback, corners and minimum text size
+(`src/styles/foundations.css`), following the `apple-design` skill; their layouts are
+unchanged. Frontend only. No schema rerun required.
+
 ## Progress page redesign (2026-12-24)
 
 Training → Progress now answers whether training works before showing any chart. Every
