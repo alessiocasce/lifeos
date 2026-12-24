@@ -4,7 +4,6 @@ import { failOutbox, friendlyWorkoutError, hasPendingSets, isNetworkError, overl
 import { nextSupersetExercise, nextWorkoutDraft, prefillWorkoutTargets } from '../../src/utils/workoutPrefill.js';
 import { chooseWorkoutSession, isForgottenWorkout, sanitizeSetDraft, shouldResumeTraining } from '../../src/utils/workoutContinuity.js';
 import { formatSetResult, workoutCompletionMetrics, workoutRepsLabel } from '../../src/utils/workoutCompletion.js';
-import { groupProgress, niceTicks, personalRecords, progressMetrics, progressSeries, weeklyMuscleSets } from '../../src/utils/trainingProgress.js';
 import { restDeadline } from '../../src/utils/workoutRest.js';
 import { exerciseCatalog, exerciseIdentityKey, resolveExercise } from '../../src/utils/exerciseCatalog.js';
 import * as api from '../../api/_utils/exerciseIdentity.js';
@@ -86,24 +85,6 @@ test('volume ignores warmups; timed exercises read as time', () => {
   assert.match(formatSetResult(set('Pull-Up', { weight: 0, reps: 11 })), /^11 (reps|ripetizioni)$/);
   assert.match(formatSetResult(set('Barbell Bench Press', { weight: 61.25 })), /^61[.,]25/);
   assert.equal(workoutRepsLabel({ exercise: 'Treadmill Run' }), 'Minutes');
-});
-
-test('progress picks the right best for each kind of exercise', () => {
-  const at = (exercise, workout, date, weight, reps, patch = {}) => ({ id: `${workout}-${weight}-${reps}`, exercise, exercise_id: resolveExercise(exercise)?.id || null, workout_id: workout, performed_on: date, weight, reps, is_warmup: false, ...patch });
-  const bench = 'Barbell Bench Press', assisted = exerciseCatalog.find(e => e.active && e.load_type === 'assistance').name_en;
-  const groups = groupProgress([at(bench, 'w1', '2026-12-01', 80, 8), at(bench, 'w1', '2026-12-01', 140, 1, { is_warmup: true }), at(bench, 'w2', '2026-12-22', 85, 5),
-    at(assisted, 'w1', '2026-12-01', 40, 8), at(assisted, 'w2', '2026-12-22', 30, 8)]);
-  const load = groups.find(group => group.measure === 'load'), help = groups.find(group => group.measure === 'assistance');
-  assert.deepEqual(progressSeries(load.sets, progressMetrics('load')[1]).map(point => point.value), [80, 85]);
-  assert.deepEqual(progressSeries(load.sets, progressMetrics('load')[1], '2026-12-10').map(point => point.value), [85]);
-  assert.deepEqual(progressSeries(help.sets, progressMetrics('assistance')[0]).map(point => point.value), [40, 30]);
-  const records = personalRecords(groups);
-  assert.equal(records.find(record => record.key === help.key).best.weight, 30);
-  assert.deepEqual((({ heaviest, e1rm }) => [heaviest.weight, e1rm])(records.find(record => record.key === load.key)), [85, 101.3]);
-  const muscles = weeklyMuscleSets(load.sets, '2026-12-24');
-  assert.equal(muscles.weeks, 3);
-  assert.deepEqual(muscles.rows, [{ muscle: 'chest', current: 1, average: .3 }]);
-  const ticks = niceTicks(80, 85); assert.ok(ticks[0] <= 80 && ticks.at(-1) >= 85 && ticks.length <= 7);
 });
 
 test('a finished countdown clears after a minute', () => {

@@ -211,27 +211,6 @@ test('rest can be moved by 15 seconds and disappears after it ends', async ({ pa
   await expect(button(page, 'Rest timer')).toHaveText('1:00');
 });
 
-for (const width of [390, 1024]) test(`progress shows a chart, records and weekly sets at ${width}`, async ({ page }, info) => {
-  await page.setViewportSize({ width, height: 844 });
-  const day = offset => localDate(-offset);
-  const bench = (id, offset, weight, reps) => past(id, day(offset), [set(`${id}w`, 'Barbell Bench Press', { exercise_id: undefined, weight: 200, reps: 1, is_warmup: true, set_number: 1001 }), set(`${id}1`, 'Barbell Bench Press', { exercise_id: undefined, weight, reps }), set(`${id}2`, 'Pull-Up', { exercise_id: undefined, weight: 0, reps: 8 + reps })]);
-  await seed(page, [bench('a', 60, 70, 8), bench('b', 40, 75, 8), bench('c', 20, 77.5, 7), bench('d', 0, 82.5, 6)]);
-  await page.goto('/workout'); await button(page, 'Progress').click();
-  await page.getByLabel('Exercise', { exact: true }).selectOption({ label: 'Barbell Bench Press' });
-  await button(page, 'Heaviest weight').click();
-  const card = page.getByRole('region', { name: 'Barbell Bench Press' });
-  await expect(card).toContainText('+12.5 kg');
-  const chart = card.locator('.progress-chart');
-  await chart.focus(); await expect(card.getByRole('status')).toContainText('82.5 kg');
-  await chart.press('Home'); await expect(card.getByRole('status')).toContainText('70 kg');
-  await page.screenshot({ path: info.outputPath(`progress-${width}.png`), fullPage: true });
-  await button(page, 'Show as table').click(); await expect(card.getByRole('row')).toHaveCount(5);
-  await button(page, '4 weeks').click(); await expect(card.getByRole('row')).toHaveCount(3);
-  await expect(page.getByRole('region', { name: 'Personal records' })).toContainText('82.5 kg × 6');
-  await expect(page.getByRole('region', { name: 'Weekly sets per muscle' })).toContainText('Chest');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
-
 for (const [width, height] of [[375, 667], [390, 844], [430, 932]]) test(`End Workout is reachable above the bottom bar at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height });
   await seed(page, [active()]);

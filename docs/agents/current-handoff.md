@@ -14,6 +14,10 @@ the live schema was not checked from this computer. See the
   `workspace-audit.spec.js` for `/assistant` (four widths); `settings-application.spec.js`;
   and the read-only profile case in `modern-settings.spec.js`.
 - Not checked: a physical iPhone and production data.
+- The Progress page was redesigned after that release. Read its
+  [spec](../specs/training-progress.md) before changing it, especially "Left out on purpose".
+- On Node 26 `npx playwright install` can hang while unpacking. Unpack the archives by hand,
+  or use an installed Chrome with `channel: 'chrome'`.
 
 ## Jarvis Companion, 2026-11-23
 

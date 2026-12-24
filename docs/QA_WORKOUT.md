@@ -1,5 +1,28 @@
 # LifeOS Workout QA
 
+## Progress page (2026-12-24)
+
+Design and calculation rules: [training-progress.md](specs/training-progress.md).
+Automated: `tests/workout/trainingProgress.test.js` (calculations, expected values
+worked out by hand) and `tests/ui/training-progress.spec.js` (every control and state,
+eight sizes, Italian and English). Fixtures only, never real workouts.
+
+- [ ] The headline counts match the groups. Each change matches the first and last
+  sessions listed in the exercise, by the rules in "How this is calculated".
+- [ ] Less assistance reads as improving. Cardio, volume and weekly sets are never
+  green or red. Warmups never count.
+- [ ] 4 weeks, 12 weeks, 1 year and all time change the whole page. The current week
+  is lighter and left out of the averages.
+- [ ] Charts answer to mouse, touch and drag, arrow keys, Home, End and Escape. The
+  page still scrolls when a swipe starts on a chart.
+- [ ] Phone: an exercise opens over the list. Back and the back gesture return to the
+  same row. Desktop: the panel changes and stays in view.
+- [ ] A session opens its workout, and Back returns to Progress. Edits, deletions and
+  sets waiting to sync show at once.
+- [ ] No workouts, one workout, only old workouts, a slow or failed load, and a failed
+  refresh with old data each say what is known.
+- [ ] Physical iPhone: chart dragging, the back gesture and VoiceOver.
+
 ## Training reliability, progress and targets (2026-12-24)
 
 Automated: `npm run test:workout`, `test:workout:push`, `test:social-training` and
@@ -26,8 +49,6 @@ Automated: `npm run test:workout`, `test:workout:push`, `test:social-training` a
 - [ ] Rest: 15 seconds more or less, sound/vibration switch, and the finished
   countdown clears after a minute. An iPhone in silent mode plays no sound, and
   iOS does not support web vibration.
-- [ ] Progress: exercise chart, table view, arrow keys, personal records and weekly
-  sets per muscle. Warmups are excluded. Lower is better for assisted exercises.
 - [ ] End Workout is fully above the bottom bar in a new workout at 390x844.
 
 Both migrations in the [deployment steps](QA_DEPLOYMENT.md) come before the frontend.

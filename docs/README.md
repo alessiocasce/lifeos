@@ -18,7 +18,7 @@ Current UI release: [2026-11-19 checks](qa/ui-release-2026-11-19.md).
 | Area | Reference | QA / acceptance |
 | --- | --- | --- |
 | Release and PWA | [Deployment](DEPLOYMENT.md), [Web Push](WORKOUT_WEB_PUSH.md) | [Deployment QA](QA_DEPLOYMENT.md), [PWA QA](QA_PWA.md) |
-| Training and rest coordination | [Completed rest spec](specs/workout-rest-coordination.md), [catalog](EXERCISE_CATALOG_REVISION.md) | [Workout QA](QA_WORKOUT.md), [rest evidence](qa/workout-rest-coordination.md) |
+| Training and rest coordination | [Completed rest spec](specs/workout-rest-coordination.md), [Progress page spec](specs/training-progress.md), [catalog](EXERCISE_CATALOG_REVISION.md) | [Workout QA](QA_WORKOUT.md), [rest evidence](qa/workout-rest-coordination.md) |
 | Command / Home | `src/tabs/HomeTab.jsx` | [Command QA](QA_COMMAND_UI.md), [Home QA](QA_HOME.md) |
 | Brain / Companion | [Brain architecture](BRAIN_ARCHITECTURE.md), [MCP](MCP.md); approved next design: [Jarvis Companion spec](specs/jarvis-companion.md) (not implemented) | [Companion controls](QA_COMPANION_UI.md), [AI behavior](QA_AI_ASSISTANT.md) |
 | WhatsApp | [Bridge](../bridge/whatsapp/README.md), [outbox](WHATSAPP_PROACTIVE_ARCHITECTURE.md), [reply ownership](WHATSAPP_BRIDGE_RELIABILITY_PATCH.md) | [Reliability release](RELIABILITY_RELEASE.md), `test:brain`, `test:reliability`, `test:bridge` |

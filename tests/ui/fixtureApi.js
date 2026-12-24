@@ -120,9 +120,13 @@ const setResponse = async () => {
 };
 export const workoutSetApi = {
   history: async () => {
+    localStorage.setItem('qa-progress-reads', String(Number(localStorage.getItem('qa-progress-reads') || 0) + 1));
+    // A slow answer still holds what the server had when the request arrived.
+    const saved = read();
+    await new Promise(resolve => setTimeout(resolve, Number(localStorage.getItem('qa-progress-delay') || 0)));
     await setResponse();
     if (localStorage.getItem('qa-progress-fail')) throw new Error('Progress could not be loaded.');
-    const rows = read().filter(row => row.user_id === user()?.id).flatMap(row => (row.workout_sets || []).map(set => ({ ...set, workout_id: row.id, performed_on: row.performed_on, started_at: row.started_at })));
+    const rows = saved.filter(row => row.user_id === user()?.id).flatMap(row => (row.workout_sets || []).map(set => ({ ...set, workout_id: row.id, performed_on: row.performed_on, started_at: row.started_at })));
     return { rows, truncated: false };
   },
   customExercises: async () => JSON.parse(localStorage.getItem('qa-custom-exercises') || '[]'),

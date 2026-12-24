@@ -30,6 +30,9 @@ import { workoutCompletionMetrics, completedTemplateExercises, formatSetResult, 
 import { useOlderExerciseSessions } from '../hooks/usePreviousPerformance';
 import { TrainingProgress } from '../components/TrainingProgress';
 import { countLabel } from '../components/SharedWorkout';
+import { workoutApi } from '../services/lifeosApi';
+import { friendlyWorkoutError } from '../utils/workoutOutbox';
+import { readProgressView, reopensProgress, writeProgressView } from '../utils/progressView';
 import { exerciseIdentityKey, resolveExercise } from '../utils/exerciseCatalog';
 import { isDurationMeasure } from '../utils/trainingMetrics';
 import { WorkoutRestTimer } from '../components/WorkoutRestTimer';
@@ -65,6 +68,7 @@ export function WorkoutTab() {
     syncWorkoutSets,
     updateWorkoutSession,
     updateWorkoutSet,
+    retainHistoryWorkout,
     workoutSessions,
     workoutSessionsError,
     workoutSessionsStatus,
@@ -97,7 +101,31 @@ export function WorkoutTab() {
   const [lastSavedSetId, setLastSavedSetId] = useState(null);
   // Read from the workout itself, so an edit or a deletion is reflected at once.
   const lastSavedSet = activeWorkoutSession?.workout_sets?.find(set => set.id === lastSavedSetId) || null;
-  const [trainingView, setTrainingView] = useState('live');
+  const [trainingView, setTrainingView] = useState(() => reopensProgress(authUser?.id) ? 'progress' : 'live');
+  const [progressView, setProgressView] = useState(() => readProgressView(authUser?.id));
+  const [progressError, setProgressError] = useState('');
+  const [openedFromProgress, setOpenedFromProgress] = useState(false);
+  useEffect(() => {
+    writeProgressView(authUser?.id, progressView, trainingView === 'progress');
+    return () => writeProgressView(authUser?.id, progressView, false);
+  }, [authUser?.id, progressView, trainingView]);
+  // Progress can open a workout older than the loaded history.
+  const openProgressWorkout = async workoutId => {
+    setProgressError('');
+    if (workoutId === activeWorkoutSession?.id && !activeWorkoutSession.ended_at) { setTrainingView('live'); return; }
+    try {
+      const row = workoutSessions.find(session => session.id === workoutId) || await workoutApi.get(workoutId);
+      if (!row) throw new Error('This workout no longer exists.');
+      retainHistoryWorkout?.(workoutId, row);
+      setOpenedFromProgress(true);
+      setHistorySessionId(workoutId); setTrainingView('history');
+    } catch (error) { setProgressError(friendlyWorkoutError(error).message || 'This workout could not be opened.'); }
+  };
+  const selectHistoryWorkout = id => {
+    if (id === null && openedFromProgress) setTrainingView('progress');
+    setOpenedFromProgress(false);
+    setHistorySessionId(id);
+  };
   const [historySessionId, setHistorySessionId] = useState(null);
   const [historyFilters, setHistoryFilters] = useState({ mode: 'all', week: today, day: null, templateId: '', open: false });
   const historyListScroll = useRef(0);
@@ -423,7 +451,7 @@ export function WorkoutTab() {
       {liveConfirmation.dialog}
       <div role="group" aria-label={t("Training view")} className="training-views col-span-12 flex gap-1 border-b border-white/10">
         {[['live', 'Live'], ['history', 'History'], ['progress', 'Progress'], ['manage', 'Manage']].map(([view, label]) => (
-          <button key={view} type="button" aria-pressed={trainingView === view} disabled={templateBusy} onClick={() => { if (view !== trainingView) historyLeave.current(() => templateLeave.current(() => setTrainingView(view))); }} className={`min-h-11 text-sm font-medium ${trainingView === view ? 'border-b-2 border-zinc-200 text-zinc-100' : 'text-zinc-400'}`}>
+          <button key={view} type="button" aria-pressed={trainingView === view} disabled={templateBusy} onClick={() => { if (view !== trainingView) historyLeave.current(() => templateLeave.current(() => { setOpenedFromProgress(false); setProgressView(previous => ({ ...previous, open: false })); setTrainingView(view); })); }} className={`min-h-11 text-sm font-medium ${trainingView === view ? 'border-b-2 border-zinc-200 text-zinc-100' : 'text-zinc-400'}`}>
             {t(label)}
           </button>
         ))}
@@ -436,14 +464,15 @@ export function WorkoutTab() {
           deleteWorkoutTemplate={deleteWorkoutTemplate} workoutTemplates={workoutTemplates}
           workoutTemplatesStatus={workoutTemplatesStatus} />
       </div>
-      {trainingView === 'manage' ? null : trainingView === 'progress' ? <TrainingProgress key={authUser?.id || 'guest'} userId={authUser?.id} today={today} /> : trainingView === 'history' ? (
+      {trainingView === 'manage' ? null : trainingView === 'progress' ? <TrainingProgress key={authUser?.id || 'guest'} userId={authUser?.id} today={today} sessions={workoutSessions} view={progressView} onViewChange={setProgressView} onOpenWorkout={openProgressWorkout} notice={progressError} /> : trainingView === 'history' ? (
         <WorkoutHistory
           sessions={workoutSessions}
           activeSession={activeWorkoutSession}
           selectedId={historySessionId}
           filters={historyFilters}
           onFilterChange={setHistoryFilters}
-          onSelect={setHistorySessionId}
+          onSelect={selectHistoryWorkout}
+          backLabel={openedFromProgress ? 'Back to Progress' : 'Back to History'}
           listScroll={historyListScroll}
           leaveRef={historyLeave}
           onResume={() => historyLeave.current(() => setTrainingView('live'))}
@@ -1013,7 +1042,7 @@ function WorkoutCompleted({ session, onBack, onReopen }) {
   </section>;
 }
 
-function WorkoutHistory({ sessions, activeSession, selectedId, onSelect, onResume, listScroll, leaveRef, status, error, pagination, onLoadMore, onRetry, filters, onFilterChange }) {
+function WorkoutHistory({ sessions, activeSession, selectedId, onSelect, backLabel, onResume, listScroll, leaveRef, status, error, pagination, onLoadMore, onRetry, filters, onFilterChange }) {
   const { retainHistoryWorkout, authUser, workoutTemplates } = useLifeOS();
   const templateFilterId = useId();
   const { mode, week, day, templateId, open: filterOpen } = filters;
@@ -1055,7 +1084,7 @@ function WorkoutHistory({ sessions, activeSession, selectedId, onSelect, onResum
       <button type="button" className="min-h-11 px-3 text-sm text-zinc-200" onClick={onResume}>{t("Resume")}</button>
     </div> : null}
     {failure ? <div role="alert" className="mb-3 text-sm text-red-300">{t(failure)}<button type="button" className="min-h-11 px-3" onClick={retry}>{t('Retry')}</button></div> : null}
-    {selected ? <HistoricalWorkoutDetail key={selected.id} session={selected} onBack={() => { onSelect(null); if (mode !== 'all') filtered.reload(); }} leaveRef={leaveRef} /> : <>
+    {selected ? <HistoricalWorkoutDetail key={selected.id} session={selected} onBack={() => { onSelect(null); if (mode !== 'all') filtered.reload(); }} backLabel={backLabel} leaveRef={leaveRef} /> : <>
       <div className="training-history-heading"><h2>{t('Recent workouts')}</h2><button type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen(value => !value)}><Settings2 size={17} />{t('Filter')}</button></div>
       {filterOpen ? <div className="training-history-filters">
         <div className="training-filter-modes" role="group" aria-label={t('History filter')}>{[['all','All workouts'],['week','By week'],['template','By template']].map(([value,label]) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => { setMode(value); setDay(null); listScroll.current = 0; }}>{t(label)}</button>)}</div>
@@ -1079,7 +1108,7 @@ function WorkoutHistory({ sessions, activeSession, selectedId, onSelect, onResum
   </section>;
 }
 
-function HistoricalWorkoutDetail({session,onBack,leaveRef}) {
+function HistoricalWorkoutDetail({session,onBack,backLabel,leaveRef}) {
   const {updateWorkoutSession,deleteWorkoutSession,createWorkoutSet,updateWorkoutSet,deleteWorkoutSet,deleteWorkoutExercise,setUnsavedWork,workoutTemplates} = useLifeOS();
   const [editing,setEditing] = useState(false);
   const [details,setDetails] = useState(null);
@@ -1207,7 +1236,7 @@ function HistoricalWorkoutDetail({session,onBack,leaveRef}) {
   };
   return <div className="history-detail" style={{ '--history-accent': accent }} aria-label={t('Historical workout detail')}>
     <button type="button" className="history-back" onClick={() => exerciseContext ? closeExercise() : requestLeave(onBack)}>
-      <ArrowLeft size={19} />{t(exerciseContext ? 'Back to workout' : 'Back to History')}
+      <ArrowLeft size={19} />{t(exerciseContext ? 'Back to workout' : backLabel)}
     </button>
     {editing && details ? <form className="history-details-form" aria-label={t('Edit workout details')} onSubmit={event => { event.preventDefault(); doneEditing(); }}>
       <input className="history-title-input" aria-label={t('Name')} value={details.name} disabled={busy} onChange={event => setDetails(value => ({ ...value, name: event.target.value }))} />

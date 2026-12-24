@@ -573,7 +573,7 @@ Settings motion/native-picker follow-up:
 ## Training reliability and Progress
 
 Run the 2026-12-24 checklist in [QA_WORKOUT.md](QA_WORKOUT.md), including one real
-offline workout on a phone.
+offline workout on a phone. The Progress page has its own checklist at the top.
 
 ## Floating bottom navigation
 

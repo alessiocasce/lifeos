@@ -14,10 +14,11 @@ export function exerciseMeasure(exercise, sets = []) {
 
 export const isDurationMeasure = measure => measure === 'minutes' || measure === 'seconds';
 
+// Epley. One rep is already a one-rep max, so it is not inflated by the formula.
 export function estimateOneRepMax(weight, reps) {
   const load = Number(weight), count = Number(reps);
   if (!Number.isFinite(load) || !Number.isFinite(count) || load <= 0 || count <= 0) return null;
-  return Math.round(load * (1 + count / 30) * 10) / 10;
+  return Math.round(load * (count === 1 ? 1 : 1 + count / 30) * 10) / 10;
 }
 
 const number = value => Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : 0;

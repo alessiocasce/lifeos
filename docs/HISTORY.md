@@ -3,6 +3,15 @@
 Newest-first release and handoff log moved verbatim from `PROJECT_CONTEXT.md`.
 The current architecture and module reference stays in `PROJECT_CONTEXT.md`.
 
+## Progress page redesign (2026-12-24)
+
+Training → Progress now answers whether training works before showing any chart. Every
+exercise is listed as improving, steady or declining, by comparing the start and the end
+of the period, and opens into its own chart, records and sessions. Adds training weeks,
+sets by muscle, new bests, links to the workout and four periods. A single rep now counts
+as its own estimated 1RM everywhere, including the MCP and the Companion; before, it was
+3.3% too high. No new dependency, endpoint or migration. No schema rerun required.
+
 ## Training reliability, progress and targets (2026-12-24)
 
 Sets now have client IDs, a per-account offline queue and a change journal, so a
