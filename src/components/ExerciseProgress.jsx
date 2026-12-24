@@ -38,7 +38,7 @@ function Fact({ label, value, detail }) {
   return <div><dt>{label}</dt><dd><strong>{value}</strong>{detail ? <span>{detail}</span> : null}</dd></div>;
 }
 
-export function ExerciseProgress({ summary, window: period, periodText, spanText, trendText, wide, onOpenWorkout, onShowAll }) {
+export function ExerciseProgress({ summary, window: period, periodText, spanText, trendText, wide, shared, onOpenWorkout, onShowAll }) {
   const { exercise } = summary;
   const [metricKey, setMetricKey] = useState(null);
   const [allRows, setAllRows] = useState(false);
@@ -48,7 +48,8 @@ export function ExerciseProgress({ summary, window: period, periodText, spanText
   const { comparison, long } = useMemo(() => compareTrend(points, metric, period), [points, metric, period]), latest = points.at(-1);
   const sessions = useMemo(() => inWindow(exercise.sessions, period).slice().reverse(), [exercise, period]);
   const valueOn = useMemo(() => new Map(points.map(point => [point.date, point.value])), [points]);
-  const odd = metric.key === summary.metric.key && metric.unit === 'kg' ? unusualPoint(points) : null;
+  // Only the owner can correct a typing mistake.
+  const odd = !shared && metric.key === summary.metric.key && metric.unit === 'kg' ? unusualPoint(points) : null;
   const best = metric.better && !metric.top && allPoints.length ? allPoints.findLast(point => point.best) || allPoints[0] : null;
   const since = best ? allPoints.filter(point => point.date > best.date).length : 0;
   const heaviest = exercise.measure === 'load' ? heaviestByReps(exercise) : null;
@@ -69,7 +70,7 @@ export function ExerciseProgress({ summary, window: period, periodText, spanText
       <div className="progress-chart-notes">
         {points.some(point => point.best) ? <p><i className="progress-best-key" />{t('New best')}</p> : null}
         {!comparison && points.length ? <p>{t(long ? 'A trend needs 4 sessions in the last 12 weeks.' : 'A trend needs 4 sessions in the period.')}</p> : null}
-        {comparison?.overlap ? <p>{t('Steady, because your first and latest sessions overlap.')}</p> : null}
+        {comparison?.overlap ? <p>{t(shared ? 'Steady, because the first and latest sessions overlap.' : 'Steady, because your first and latest sessions overlap.')}</p> : null}
         {metric.better < 0 ? <p>{t('Less assistance is better.')}</p> : null}
         {points.some(point => point.rough) ? <p>{t('Estimates from more than 12 reps are rough.')}</p> : null}
       </div>
@@ -83,7 +84,7 @@ export function ExerciseProgress({ summary, window: period, periodText, spanText
       {heaviest?.some(item => item.weight) ? <section><h3>{t('Heaviest by reps')}</h3><p className="progress-sub">{t('Most kg for at least this many reps, all time.')}</p>
         <dl className="progress-reps">{heaviest.map(item => <div key={item.target}><dt>{item.target}+</dt><dd>{item.weight ? formatTrainingNumber(item.weight) : '–'}</dd></div>)}</dl></section> : null}
       <section><h3>{t('Logged sessions')}</h3>
-        <ul className="progress-sessions">{(allRows ? sessions : sessions.slice(0, ROWS)).map(session => <li key={session.date}><button type="button" onClick={() => onOpenWorkout(session.sets.at(-1).workout_id)}>
+        <ul className="progress-sessions">{(allRows ? sessions : sessions.slice(0, ROWS)).map(session => <li key={session.date}><button type="button" data-focus-key={`session:${session.date}`} onClick={() => onOpenWorkout(session.sets.at(-1).workout_id, `session:${session.date}`)}>
           <time dateTime={session.date}>{workoutDate(session.date)}</time><span>{session.sets.map(set => setText(set, exercise.measure, false)).join(', ')}</span>
           <strong>{valueOn.has(session.date) ? <>{formatValue(valueOn.get(session.date), metric)} <small>{formatUnit(metric.unit)}</small></> : '–'}</strong></button></li>)}</ul>
         {sessions.length > ROWS && !allRows ? <button type="button" className="progress-action" onClick={() => setAllRows(true)}>{t('Show {count} more', { count: sessions.length - ROWS })}</button> : null}

@@ -3,6 +3,14 @@
 Newest-first release and handoff log moved verbatim from `PROJECT_CONTEXT.md`.
 The current architecture and module reference stays in `PROJECT_CONTEXT.md`.
 
+## Members' Progress in Community (2026-12-24)
+
+A member profile now has Workouts and Progress under the photo. Progress is the same page
+as in Training, Declining included, calculated from the workouts that member already
+shares, so Workout Sharing governs both. A logged session opens the shared workout and Back
+returns to the same place. Settings now says that progress is visible too. Frontend only.
+No schema rerun required.
+
 ## Progress sub-pages, verdicts and shared foundations (2026-12-24)
 
 Progress is now a short overview with one page each for Improving, Steady, Declining,

@@ -13,6 +13,25 @@ immediately in the same transaction. Re-enabling restores eligible history.
 Notes ON includes permitted historical session/set notes; OFF removes them.
 History has no per-workout publication controls or View in Community action in the current UI. Community details are read-only, including for their author. Owner editing stays in Training; the account sharing/notes preferences control projection.
 
+## Member Progress
+
+A profile (`#member=<id>`) opens on Workouts; `&view=progress` shows Progress. Both are one
+browser entry, so Back leaves the profile from either. Pages and exercises opened inside
+Progress are their own entries (`step`) that share the profile's `page` key, so nothing
+remounts and nothing is read again.
+
+- Data: `communityApi.history` reads every shared set of the member from
+  `community_workout_shares`, under the same RLS. No new table, function or policy.
+- `sharedHistoryRows` turns shares into the rows that `trainingProgress.js` already uses.
+  Notes and RPE are dropped before anything is kept in memory.
+- The full read happens only when Progress is open. Every 30 seconds and on focus, only the
+  list of workouts (id, date, set count) is checked. A difference reads everything again; a
+  failure hides the data until Retry. An edit that keeps the date and the number of sets
+  shows the next time Progress loads.
+- Decided by the owner on 2026-12-24: Declining is visible to everyone. Opening a member's
+  exercise directly from one of their workouts is left for later.
+- Your own profile shows what others see, so unfinished workouts do not count there.
+
 ## Database lifecycle
 
 Private workouts, sets and templates retain owner-only RLS. Community reads the

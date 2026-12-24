@@ -6,6 +6,7 @@ import { isAuthoredCustomExercise, RETIRED_CURL_ID } from '../utils/exerciseReso
 import { captureSettingsIdentity } from '../utils/userSettingsIdentity';
 import { createClient } from '@supabase/supabase-js';
 import { getSignupEmailRedirectTo } from '../lib/authRedirect';
+import { sharedHistoryVersion } from '../utils/trainingProgress';
 import { avatarCache } from '../utils/avatarCache';
 
 const requireSupabase = () => {
@@ -305,6 +306,24 @@ async function communityRequest(userId, build) {
   const { authorize } = await captureSettingsIdentity(client, userId);
   return throwIfError(await authorize(build(client)));
 }
+// Pages by date and id, so a workout shared meanwhile cannot shift or repeat a row.
+async function readMemberShares(userId, author, columns) {
+  const shares = [];
+  let sets = 0;
+  while (sets < 20000) {
+    const last = shares.at(-1);
+    const page = await communityRequest(userId, client => {
+      const query = client.from('community_workout_shares').select(columns).eq('author_id', author)
+        .order('performed_on', { ascending: false }).order('id', { ascending: false }).limit(200);
+      return last ? query.or(`performed_on.lt.${last.performed_on},and(performed_on.eq.${last.performed_on},id.lt.${last.id})`) : query;
+    }) || [];
+    // Stop on an empty page, not a short one: the project may cap pages.
+    if (!page.length) return { shares, truncated: false };
+    shares.push(...page);
+    sets += page.reduce((sum, share) => sum + share.set_count, 0);
+  }
+  return { shares, truncated: true };
+}
 export const communityApi = {
   async feed(userId, { cursor = null, author = null } = {}) {
     // Read the same RLS-protected projection in one page, including every
@@ -327,6 +346,12 @@ export const communityApi = {
       }
       return { ...share, exercise_summary: [...exercises.values()] };
     });
+  },
+  // Every shared set of one member, for their Progress. Notes and RPE stay out of the page's memory.
+  history: (userId, author) => readMemberShares(userId, author, 'id,performed_on,set_count,sets'),
+  // The same workouts without their sets: enough to notice a new, removed or withdrawn one.
+  async historyVersion(userId, author) {
+    return sharedHistoryVersion((await readMemberShares(userId, author, 'id,performed_on,set_count')).shares);
   },
   detail: (userId, id) => communityRequest(userId, client => client.from('community_workout_shares').select(shareFields).eq('id', id).maybeSingle()),
   members: (userId, { search = '', offset = 0 } = {}) => communityRequest(userId, client => {

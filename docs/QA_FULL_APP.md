@@ -578,3 +578,11 @@ offline workout on a phone. The Progress page has its own checklist at the top.
 ## Floating bottom navigation
 
 See [current bottom-bar verification](qa/apple-bottom-bar.md). On mobile, verify the inset material, five equal destinations and spring-driven selected pill, More focus return, safe-area clearance, and workout resume/update notices above the bar. Test English/Italian, 200% text, reduced motion/transparency/contrast, cancelled navigation, keyboard dismissal and Companion composer clearance. At 768px and wider the existing desktop rail remains. Physical iPhone/PWA acceptance is separate. No schema rerun required.
+
+## Member Progress in Community
+
+- [ ] A profile opens on Workouts; Progress shows the verdicts, Declining included.
+- [ ] Opening a page, an exercise and a logged session, then Back each time, returns to the same place.
+- [ ] Back from Workouts or Progress leaves the profile in one step.
+- [ ] With Workout Sharing off, another account sees neither workouts nor progress.
+- [ ] Automated: `tests/ui/community-progress.spec.js`.

@@ -1,5 +1,11 @@
 # Current session handoff
 
+## Members' Progress in Community, 2026-12-24
+
+- Profiles have Workouts | Progress. Contract and decisions: [Community](../COMMUNITY.md#member-progress).
+- Next idea, not started: open a member's exercise from inside one of their workouts.
+- Not checked: production data, WebKit, a physical iPhone.
+
 ## Progress sub-pages and shared UI foundations, 2026-12-24
 
 - Progress is an overview with one page per topic (`ProgressPages.jsx`); the user chose it

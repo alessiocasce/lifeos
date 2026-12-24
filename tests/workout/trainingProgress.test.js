@@ -1,7 +1,7 @@
 // Expected numbers are worked out by hand from docs/specs/training-progress.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildExercises, compareEnds, countedSets, exerciseMetrics, exercisePoints, heaviestByReps, inWindow, mergeLoadedWorkouts, monthColumns, muscleSets, niceTicks, progressOverview, progressWindow, recentBests, summarizeExercise, thinPoints, trainingGaps, trainingWeeks, unusualPoint, valueDomain } from '../../src/utils/trainingProgress.js';
+import { buildExercises, compareEnds, countedSets, exerciseMetrics, exercisePoints, heaviestByReps, inWindow, mergeLoadedWorkouts, monthColumns, muscleSets, niceTicks, progressOverview, progressWindow, recentBests, sharedHistoryRows, sharedHistoryVersion, summarizeExercise, thinPoints, trainingGaps, trainingWeeks, unusualPoint, valueDomain } from '../../src/utils/trainingProgress.js';
 import { estimateOneRepMax } from '../../src/utils/trainingMetrics.js';
 import { addDays, localDate } from '../../src/utils/date.js';
 
@@ -254,4 +254,18 @@ test('the newest 20,000 sets are ready quickly', () => {
   const took = performance.now() - start;
   assert.ok(took < 1500, `${Math.round(took)} ms`);
   assert.equal(inWindow(exercises[0].sessions, progressWindow('4w', today)).length < exercises[0].sessions.length, true);
+});
+
+test('shared Community workouts give the same exercises as the private log', () => {
+  const set = (exercise, weight, reps, set_number, is_warmup = false) => ({ exercise, weight, reps, set_number, is_warmup, rpe: 9, notes: 'private' });
+  const shares = [
+    { id: 'b', performed_on: '2026-03-09', set_count: 3, sets: [set('Barbell Row', 60, 5, 1), set('Barbell Bench Press', 40, 5, 1, true), set('Barbell Bench Press', 82.5, 5, 2)] },
+    { id: 'a', performed_on: '2026-03-02', set_count: 1, sets: [set('Barbell Bench Press', 80, 5, 1)] },
+  ];
+  const rows = sharedHistoryRows(shares);
+  assert.equal(rows.length, 4);
+  assert.equal(rows.some(row => 'notes' in row || 'rpe' in row), false);
+  const bench = buildExercises(countedSets(rows, '2026-03-10')).find(exercise => exercise.sessions.length === 2);
+  assert.deepEqual(bench.sessions.map(({ date, sets }) => [date, sets.map(item => [item.weight, item.workout_id])]), [['2026-03-02', [[80, 'a']]], ['2026-03-09', [[82.5, 'b']]]]);
+  assert.equal(sharedHistoryVersion(shares), 'b:2026-03-09:3,a:2026-03-02:1');
 });

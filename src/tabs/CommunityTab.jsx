@@ -3,6 +3,10 @@ import { ChevronLeft, ChevronRight, RefreshCw, Search, UsersRound, X, Dumbbell }
 import { useLifeOS } from '../context/LifeOSContext';
 import { communityApi } from '../services/lifeosApi';
 import { t } from '../i18n';
+import { ProgressView } from '../components/TrainingProgress';
+import { useSharedHistory } from '../hooks/useSharedHistory';
+import { localDate } from '../utils/date';
+import { DEFAULT_PROGRESS_VIEW } from '../utils/progressView';
 import { ProfileAvatar } from '../components/ProfileAvatar';
 import { SettingsDialog } from '../components/SettingsDialog';
 import { AuthorButton, SharedWorkoutExercises, SharedWorkoutPost, longDate, usernameOf } from '../components/SharedWorkout';
@@ -12,8 +16,9 @@ import '../styles/settings.css';
 
 const route = (hash) => {
   const params = new URLSearchParams(hash.slice(1));
-  return { share: params.get('share'), member: params.get('member'), members: params.has('members') };
+  return { share: params.get('share'), member: params.get('member'), members: params.has('members'), progress: params.get('view') === 'progress' };
 };
+const memberHash = (id, progress) => `#member=${encodeURIComponent(id)}${progress ? '&view=progress' : ''}`;
 const isTopLevel = hash => hash === '' || hash === '#members';
 const navigationKey = 'lifeosCommunity';
 
@@ -28,6 +33,14 @@ function writeNavigation(value, method = 'replaceState') {
   window.history[method]({ ...window.history.state, [navigationKey]: value }, '', `${window.location.pathname}${window.location.search}${value.current.hash}`);
 }
 
+// What a later visit to the same address restores. A page opened inside Progress belongs to
+// its own browser entry only: a new visit starts at the overview.
+function remember(userId, { progress, page, step, ...current }, scrollY = current.scrollY) {
+  if (!step) rememberCommunityView(userId, current.hash, { ...current, scrollY });
+}
+// Entries opened inside one member's Progress share a page, so the profile stays mounted.
+const pageOf = ({ current }) => current.page || current.key;
+
 // Push/pop slide along the same horizontal path; Feed/Members switches cross-fade.
 function transitionBetween(from, to) {
   if (!from) return 'none';
@@ -38,6 +51,7 @@ function transitionBetween(from, to) {
 function backLabel(origins) {
   const hash = origins.at(-1)?.hash ?? '';
   if (hash.startsWith('#share=')) return 'Back to workout';
+  if (route(hash).progress) return 'Back to Progress';
   if (hash.startsWith('#member=')) return 'Back to profile';
   if (hash === '#members') return 'Back to Members';
   return 'Back to Feed';
@@ -54,11 +68,13 @@ function CommunityWorkspace({ userId }) {
   const [transition, setTransition] = useState('none');
   const navigationRef = useRef(navigation);
   const setNavigation = useCallback(next => {
-    setTransition(transitionBetween(navigationRef.current, next));
+    if (pageOf(navigationRef.current) !== pageOf(next)) setTransition(transitionBetween(navigationRef.current, next));
     navigationRef.current = next;
     setNavigationState(next);
   }, []);
   const location = route(navigation.current.hash);
+  // One period for every Progress opened during this visit, whichever step it was chosen on.
+  const [range, setRange] = useState(navigation.current.progress?.range || DEFAULT_PROGRESS_VIEW.range);
   const pendingScroll = useRef(navigation.current.key);
   const restoreScroll = useCallback((more = false) => {
     if (pendingScroll.current !== navigation.current.key) return true;
@@ -88,7 +104,7 @@ function CommunityWorkspace({ userId }) {
       if (pendingScroll.current || window.location.pathname !== '/community') return;
       const current = readNavigation(userId);
       writeNavigation({ ...current, current: { ...current.current, scrollY: window.scrollY } });
-      rememberCommunityView(userId, current.current.hash, { ...current.current, scrollY: window.scrollY });
+      remember(userId, current.current, window.scrollY);
     };
     window.addEventListener('hashchange', update); window.addEventListener('popstate', update);
     window.addEventListener('scroll', rememberScroll, { passive: true });
@@ -98,7 +114,7 @@ function CommunityWorkspace({ userId }) {
     const hash = key ? `#${key}${id ? `=${encodeURIComponent(id)}` : ''}` : '';
     if (hash === navigation.current.hash) return;
     const current = { ...navigation.current, scrollY: window.scrollY, focusKey };
-    rememberCommunityView(userId, current.hash, current);
+    remember(userId, current);
     writeNavigation({ ...navigation, current });
     const saved = readCommunityView(userId, hash);
     const next = { userId, current: { search: '', scrollY: 0, ...saved, key: crypto.randomUUID(), hash }, origins: [...navigation.origins, current] };
@@ -106,53 +122,73 @@ function CommunityWorkspace({ userId }) {
     setNavigation(next);
   };
   const back = () => {
-    if (navigation.origins.length) { window.history.back(); return; }
-    const next = { userId, current: { ...navigation.current, key: crypto.randomUUID(), hash: '', scrollY: 0 }, origins: [] };
+    if (navigation.origins.length || navigation.current.step) { window.history.back(); return; }
+    const next = { userId, current: { search: navigation.current.search, key: crypto.randomUUID(), hash: '', scrollY: 0 }, origins: [] };
     writeNavigation(next);
     setNavigation(next);
   };
-  const setSearch = (search) => {
-    const next = { ...navigation, current: { ...navigation.current, search } };
-    rememberCommunityView(userId, next.current.hash, next.current);
+  const replaceCurrent = (patch) => {
+    const next = { ...navigation, current: { ...navigation.current, ...patch } };
+    remember(userId, next.current);
     writeNavigation(next);
     navigationRef.current = next;
     setNavigationState(next);
   };
+  const setSearch = (search) => replaceCurrent({ search });
+  // Workouts and Progress are two sides of one profile, so Back leaves the profile from either.
+  const selectProfileView = progress => replaceCurrent({ hash: memberHash(location.member, progress), scrollY: window.scrollY });
+  const progressView = { ...DEFAULT_PROGRESS_VIEW, ...navigation.current.progress, range };
+  const progress = {
+    view: progressView,
+    // Only the period changes in place; pages are opened as steps.
+    onViewChange: update => { const next = update(progressView); setRange(next.range); replaceCurrent({ progress: next, scrollY: window.scrollY }); },
+    steps: {
+      entry: navigation.current.key,
+      focusKey: navigation.current.focusKey,
+      restore: restoreScroll,
+      back,
+      push: (view, focusKey) => {
+        writeNavigation({ ...navigation, current: { ...navigation.current, scrollY: window.scrollY, focusKey } });
+        const next = { ...navigation, current: { search: '', scrollY: 0, key: crypto.randomUUID(), page: pageOf(navigation), step: true, hash: navigation.current.hash, progress: { ...view, range } } };
+        writeNavigation(next, 'pushState');
+        setNavigation(next);
+      },
+    },
+  };
   const backBar = <BackBar label={backLabel(navigation.origins)} onBack={back} />;
   let page;
   if (location.share) page = <ShareDetail userId={userId} id={location.share} navigate={navigate} backBar={backBar} restoreScroll={restoreScroll} />;
-  else if (location.member) page = <MemberProfile userId={userId} id={location.member} navigate={navigate} backBar={backBar} restoreScroll={restoreScroll} />;
+  else if (location.member) page = <MemberProfile userId={userId} id={location.member} navigate={navigate} backBar={backBar} restoreScroll={restoreScroll} showsProgress={location.progress} onSelectView={selectProfileView} progress={progress} />;
   else page = <div role="tabpanel" id="community-panel" aria-labelledby={`community-tab-${location.members ? 'members' : 'feed'}`}>
     {location.members ? <MemberDirectory userId={userId} input={navigation.current.search} setInput={setSearch} navigate={navigate} restoreScroll={restoreScroll} /> : <Feed userId={userId} navigate={navigate} restoreScroll={restoreScroll} />}
   </div>;
   return <div className="community">
-    {isTopLevel(navigation.current.hash) ? <Segments members={location.members} onSelect={members => navigate(members ? 'members' : '')} /> : null}
-    <div key={navigation.current.key} className="community-page" data-transition={transition}>{page}</div>
+    {isTopLevel(navigation.current.hash) ? <Segments label="Community views" name="community" options={[['feed', 'Feed'], ['members', 'Members']]} selected={location.members ? 'members' : 'feed'} onSelect={id => navigate(id === 'members' ? 'members' : '')} /> : null}
+    <div key={pageOf(navigation)} className="community-page" data-transition={transition}>{page}</div>
   </div>;
 }
 
-function Segments({ members, onSelect }) {
-  const options = [['feed', 'Feed'], ['members', 'Members']];
-  const index = members ? 1 : 0;
+function Segments({ label: name, name: prefix, options, selected, onSelect }) {
+  const index = options.findIndex(([id]) => id === selected);
   return <div className="community-toolbar">
-    <div role="tablist" aria-label={t('Community views')} className="community-segments" style={{ '--segment-index': index }}>
+    <div role="tablist" aria-label={t(name)} className="community-segments" style={{ '--segment-index': index }}>
       <span className="community-segment-thumb" aria-hidden="true" />
-      {options.map(([id, label], position) => <button type="button" role="tab" key={id} id={`community-tab-${id}`} aria-controls="community-panel"
+      {options.map(([id, label], position) => <button type="button" role="tab" key={id} id={`${prefix}-tab-${id}`} aria-controls={`${prefix}-panel`}
         aria-selected={position === index} tabIndex={position === index ? 0 : -1} className="community-segment"
         onKeyDown={event => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
           const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - position;
           event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[target].focus({ preventScroll: true });
-          onSelect(target === 1);
+          onSelect(options[target][0]);
         }}
-        onClick={() => onSelect(position === 1)}>{t(label)}</button>)}
+        onClick={() => onSelect(id)}>{t(label)}</button>)}
     </div>
   </div>;
 }
 
 // Visible text is the previous page's title, as in a navigation bar.
-const backTitles = { 'Back to Feed': 'Feed', 'Back to Members': 'Members', 'Back to profile': 'Profile', 'Back to workout': 'Workout' };
+const backTitles = { 'Back to Feed': 'Feed', 'Back to Members': 'Members', 'Back to profile': 'Profile', 'Back to Progress': 'Progress', 'Back to workout': 'Workout' };
 
 function BackBar({ label, onBack }) {
   return <div className="community-backbar">
@@ -350,25 +386,53 @@ function ShareDetail({ userId, id, navigate, backBar, restoreScroll }) {
   </article>;
 }
 
-function MemberProfile({ userId, id, navigate, backBar, restoreScroll }) {
+function MemberProgress({ userId, id, owner, inside, navigate, restoreScroll, progress }) {
+  const data = useSharedHistory(userId, id);
+  const empty = data.rows?.length === 0;
+  // Without a page to show, nothing else would settle the scroll position.
+  useEffect(() => { if (data.error || empty) restoreScroll(); }, [data.error, empty, restoreScroll]);
+  // An opened page has its own Back only once its data is there.
+  const bar = inside ? <BackBar label="Back to Progress" onBack={progress.steps.back} /> : null;
+  if (data.error) return <>{bar}<ErrorState retry={data.retry} /></>;
+  if (empty) return <>{bar}<EmptyState icon={Dumbbell} title={t('No progress to show yet.')} /></>;
+  return <>{data.rows ? null : bar}<ProgressView {...data} {...progress} owner={owner} today={localDate()} onOpenWorkout={(share, focusKey) => navigate('share', share, focusKey)} /></>;
+}
+
+function MemberProfile({ userId, id, navigate, backBar, restoreScroll, showsProgress, onSelectView, progress }) {
   const data = useCommunityRecord(userId, id, 'member');
   const [viewedPhoto, setViewedPhoto] = useState(null);
   const photoTrigger = useRef(null);
+  const header = useRef(null), shown = useRef(showsProgress);
   useEffect(() => {
     if (viewedPhoto && data.value?.user_id !== viewedPhoto) setViewedPhoto(null);
   }, [data.value, viewedPhoto]);
   useEffect(() => { if (!data.loading && (!data.value || data.error)) restoreScroll(); }, [data, restoreScroll]);
   const profile = data.value;
+  // The other view starts at its top when the photo was already scrolled away.
+  useLayoutEffect(() => {
+    if (shown.current === showsProgress) return;
+    shown.current = showsProgress;
+    const tabs = header.current?.nextElementSibling;
+    if (!tabs) return;
+    const top = header.current.getBoundingClientRect().bottom + window.scrollY - (parseFloat(getComputedStyle(tabs).top) || 0);
+    if (window.scrollY > top) window.scrollTo({ top, behavior: 'instant' });
+  }, [showsProgress]);
+  // A page opened inside Progress takes the whole screen, with its own Back.
+  const inside = showsProgress && Boolean(progress.view.page || progress.view.open);
   return <section className="community-profile" aria-busy={data.loading}>
-    {backBar}
+    {inside && profile ? null : backBar}
     {!profile ? <RecordStatus data={data} unavailable="Member unavailable." /> : <>
-      <header className="community-hero">
+      {inside ? null : <header ref={header} className="community-hero">
         <button ref={photoTrigger} type="button" className="community-hero-photo" aria-label={t('View profile photo')} onClick={() => setViewedPhoto(profile.user_id)}>
           <ProfileAvatar profile={profile} className="community-hero-avatar" />
         </button>
         <h2 className="community-hero-name">@{usernameOf(profile)}</h2>
-      </header>
-      <Feed userId={userId} author={id} navigate={navigate} restoreScroll={restoreScroll} />
+      </header>}
+      {inside ? null : <Segments label="Profile views" name="profile" options={[['workouts', 'Workouts'], ['progress', 'Progress']]} selected={showsProgress ? 'progress' : 'workouts'} onSelect={view => onSelectView(view === 'progress')} />}
+      <div {...(inside ? {} : { role: 'tabpanel', id: 'profile-panel', 'aria-labelledby': `profile-tab-${showsProgress ? 'progress' : 'workouts'}` })}>
+        {showsProgress ? <MemberProgress userId={userId} id={id} owner={usernameOf(profile)} inside={inside} navigate={navigate} restoreScroll={restoreScroll} progress={progress} />
+          : <Feed userId={userId} author={id} navigate={navigate} restoreScroll={restoreScroll} />}
+      </div>
       {viewedPhoto === profile.user_id && <SettingsDialog title="Profile photo" showHeader={false} className="settings-photo-viewer" triggerRef={photoTrigger} onClose={() => setViewedPhoto(null)}>
         <div className="settings-photo-circle"><ProfileAvatar profile={profile} /></div>
       </SettingsDialog>}

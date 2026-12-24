@@ -441,6 +441,18 @@ export const communityApi = {
     if (localStorage.getItem('qa-community-fail')) throw new Error('Unavailable');
     return rows.slice(cursor ? rows.findIndex(s => s.id === cursor.id) + 1 : 0).slice(0,10);
   },
+  async history(userId, author) {
+    reconcileCommunityUser(userId);
+    localStorage.setItem('qa-history-reads', Number(localStorage.getItem('qa-history-reads') || 0) + 1);
+    await new Promise(resolve => setTimeout(resolve, Number(localStorage.getItem('qa-community-delay') || 0)));
+    if (localStorage.getItem('qa-community-fail')) throw new Error('Unavailable');
+    const rows = shares().filter(s => s.author_id === author).sort((a,b) => b.performed_on.localeCompare(a.performed_on) || b.id.localeCompare(a.id));
+    return { shares: rows.map(({ id, performed_on, set_count, sets }) => ({ id, performed_on, set_count, sets })), truncated: false };
+  },
+  async historyVersion(userId, author) {
+    if (localStorage.getItem('qa-community-fail')) throw new Error('Unavailable');
+    return shares().filter(s => s.author_id === author).sort((a,b) => b.performed_on.localeCompare(a.performed_on) || b.id.localeCompare(a.id)).map(s => `${s.id}:${s.performed_on}:${s.set_count}`).join();
+  },
   async detail(userId, id) { reconcileCommunityUser(userId); return shares().find(s => s.id === id) || null; },
   async members(userId, { search = '', offset = 0 } = {}) { return JSON.parse(localStorage.getItem('qa-community-members') || '[]').filter(p => p.username.toLowerCase().includes(search.toLowerCase())).slice(offset, offset + 20); },
   async member(userId, id) { return JSON.parse(localStorage.getItem('qa-community-members') || '[]').find(p => p.user_id === id) || null; },

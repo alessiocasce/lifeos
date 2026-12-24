@@ -1,4 +1,5 @@
-// Memory only: authenticated summaries, never detail responses or durable snapshots.
+// Memory only: authenticated summaries and Progress sets without notes, never detail
+// responses or durable snapshots.
 const lists = new Map();
 const views = new Map();
 let revision = 0;
@@ -16,6 +17,7 @@ export function writeCommunityList(key, value, expectedRevision) {
   lists.set(key, value);
   if (lists.size > 24) lists.delete(lists.keys().next().value);
 }
+export const forgetCommunityList = key => lists.delete(key);
 export function invalidateCommunity({ refresh = true } = {}) {
   revision++;
   lists.clear();

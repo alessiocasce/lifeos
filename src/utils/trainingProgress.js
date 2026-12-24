@@ -39,6 +39,16 @@ export function mergeLoadedWorkouts(rows, sessions = []) {
     ...sessions.flatMap(session => (session.workout_sets || []).map(set => ({ ...set, workout_id: session.id, performed_on: session.performed_on })))];
 }
 
+// Community workouts carry their sets in the order they were done, but no times. The made-up
+// `performed_at` keeps that order, and keeps two workouts of one day apart.
+export function sharedHistoryRows(shares) {
+  return shares.flatMap(share => (share.sets || []).map(({ exercise, exercise_id, set_number, is_warmup, weight, reps }, index) => {
+    const id = `${share.id}:${String(index).padStart(3, '0')}`;
+    return { id, workout_id: share.id, performed_on: share.performed_on, performed_at: id, exercise, exercise_id, set_number, is_warmup, weight, reps };
+  }));
+}
+export const sharedHistoryVersion = shares => shares.map(share => `${share.id}:${share.performed_on}:${share.set_count}`).join();
+
 export function countedSets(rows, today) {
   return rows.filter(set => !set.is_warmup && String(set.exercise || '').trim() && /^\d{4}-\d{2}-\d{2}$/.test(set.performed_on || '') && set.performed_on <= today
     && Number(set.reps) > 0 && Number.isFinite(Number(set.reps)) && set.weight !== null && set.weight !== '' && Number.isFinite(Number(set.weight)) && Number(set.weight) >= 0);

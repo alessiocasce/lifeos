@@ -32,6 +32,13 @@ Everything else is left out. See [Left out on purpose](#left-out-on-purpose).
 - One **session** is one exercise on one calendar day. Two workouts on the same day are one session.
 - Exercise identity and load type come from `exerciseResolver.js` and `trainingMetrics.js`. There is no second set of rules.
 
+### In Community
+
+A member's profile shows the same page from their shared workouts (`ProgressView` with
+`owner`). It speaks about "the first sessions" instead of "your", never points out a possible
+typing mistake, and names the member on every opened page. It always uses the narrow layout.
+See [Community](../COMMUNITY.md#member-progress).
+
 ## Period
 
 `4 weeks`, `12 weeks` (default), `1 year` (52 weeks), `All`. A period is that many **complete Monday to Sunday weeks plus the current week**. One control applies to the whole page. Narrow screens use the short names `4 wk`, `12 wk`, `1 yr`, `All`. The choice is kept for the browser session.
