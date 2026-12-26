@@ -10,6 +10,8 @@ import { LifeOSLogo } from './LifeOSLogo';
 import { MobileNavigation } from './MobileNavigation';
 import { PullToRefresh } from './PullToRefresh';
 import { AppUpdateNotice } from './AppUpdates';
+import { Toast } from './Toast';
+import { useSheetDrag } from '../hooks/useSheetDrag';
 import { appUpdate } from '../utils/pwaUpdate';
 import { clearCommunitySession, invalidateCommunity } from '../utils/communityCache';
 import '../styles/navigation.css';
@@ -89,6 +91,9 @@ export function Shell({ children }) {
     }
   }, [moreOpen]);
 
+  // Dragged away: it is already off the screen, so close at once.
+  useSheetDrag(sheetRef, { onDismiss: () => { sheetRef.current?.close(); } });
+
   const navigate = (tab) => {
     if (setActiveTab(tab) === false) return;
     setMoreOpen(false);
@@ -138,6 +143,7 @@ export function Shell({ children }) {
       {/* Keep fixed docks outside app ancestors that can establish containing blocks. */}
       {createPortal(<div className="shell-docks" data-workspace={activeTab}>
       <MobileNavigation destinations={destinations} activeTab={activeTab} moreDestinations={moreDestinations} keyboardOpen={keyboardOpen} moreOpen={moreOpen} onNavigate={navigate} onMore={trigger => { moreTrigger.current = trigger; setMoreOpen(true); }} />
+      <Toast />
       </div>, document.body)}
       <dialog ref={sheetRef} className="utility-sheet" data-closing={!moreOpen} aria-labelledby="utility-title"
         onCancel={event => { event.preventDefault(); setMoreOpen(false); }}
@@ -145,7 +151,8 @@ export function Shell({ children }) {
         onClose={() => { setMoreOpen(false); if (moreTrigger.current?.isConnected) moreTrigger.current.focus({ preventScroll: true }); }}
         onClick={event => { if (event.target !== sheetRef.current) return; const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setMoreOpen(false); }}>
         <div className="utility-sheet-content">
-          <div className="flex items-center justify-between pb-4"><h2 id="utility-title" className="text-lg font-semibold">{t("Your system")}</h2><button className="icon-button" onClick={() => setMoreOpen(false)} aria-label={t("Close utilities")}><X size={20} /></button></div>
+          <i data-sheet-drag className="sheet-handle" />
+          <div data-sheet-drag className="flex items-center justify-between pb-4"><h2 id="utility-title" className="text-lg font-semibold">{t("Your system")}</h2><button className="icon-button" onClick={() => setMoreOpen(false)} aria-label={t("Close utilities")}><X size={20} /></button></div>
           <nav aria-label={t("Utilities")}>{moreDestinations.map((id) => {
             const Icon = destinations[id].icon;
             return <button key={id} className="utility-link" aria-current={activeTab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={20} /><span>{t(destinations[id].label)}</span><ChevronRight size={16} /></button>;

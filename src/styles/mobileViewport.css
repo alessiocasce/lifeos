@@ -31,9 +31,9 @@
   html[data-keyboard-open='true'] .companion-welcome-mark,
   html[data-keyboard-open='true'] .companion-starters { display: none; }
 
-  /* All remaining modal forms fit the same visible area. Training sheets already
+  /* All remaining modal forms fit the same visible area. Training and shared sheets already
      track visualViewport directly and retain their own anchored positioning. */
-  html[data-keyboard-open='true'] dialog:not(.training-sheet) {
+  html[data-keyboard-open='true'] dialog:not(.training-sheet, .lifeos-sheet) {
     top: calc(var(--lifeos-viewport-top, 0px) + 8px); bottom: auto;
     max-height: calc(var(--lifeos-viewport-height, 100dvh) - 16px);
     margin-block: 0; overflow-y: auto;

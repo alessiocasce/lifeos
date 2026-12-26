@@ -953,13 +953,7 @@ export const expenseApi = {
   },
 
   async create(payload) {
-    return throwIfError(
-      await requireSupabase()
-        .from('expenses')
-        .insert(prepareExpensePayload(payload))
-        .select(expenseSelect)
-        .single(),
-    );
+    return createOnce('expenses', prepareExpensePayload(payload), expenseSelect);
   },
 
   async update(id, patch) {
@@ -1006,13 +1000,7 @@ export const calendarEventApi = {
   },
 
   async create(payload) {
-    return throwIfError(
-      await requireSupabase()
-        .from('calendar_events')
-        .insert(prepareCalendarEventPayload(payload))
-        .select(calendarEventSelect)
-        .single(),
-    );
+    return createOnce('calendar_events', prepareCalendarEventPayload(payload), calendarEventSelect);
   },
 
   async update(id, patch) {
@@ -1046,13 +1034,7 @@ export const memoApi = {
   },
 
   async create(payload) {
-    return throwIfError(
-      await requireSupabase()
-        .from('memos')
-        .insert(prepareMemoPayload(payload))
-        .select(memoSelect)
-        .single(),
-    );
+    return createOnce('memos', prepareMemoPayload(payload), memoSelect);
   },
 
   async update(id, patch) {
@@ -1578,6 +1560,17 @@ async function recalculateHealthSleepForDate(client, loggedOn) {
       .select(healthLogSelect)
       .single(),
   );
+}
+
+// The row's ID is chosen on the device, so an unanswered save can be sent again safely.
+async function createOnce(table, row, select) {
+  const { data, error } = await requireSupabase().from(table).insert(row).select(select).single();
+  if (!error) return data;
+  if (error.code === '23505' && row.id) {
+    const saved = throwIfError(await requireSupabase().from(table).select(select).eq('id', row.id).maybeSingle());
+    if (saved) return saved;
+  }
+  throw error;
 }
 
 function prepareExpensePayload(payload) {

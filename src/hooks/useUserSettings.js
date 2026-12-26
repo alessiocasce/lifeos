@@ -13,9 +13,11 @@ function rememberLanguage(id, language) {
   try { localStorage.setItem(languageKey(id), language); } catch { /* Server preferences remain authoritative. */ }
 }
 
-export function useUserSettings(userId) {
+// `cached` is what this device last knew. It opens the app at once and is never treated as
+// confirmed: saving still waits for the server's answer.
+export function useUserSettings(userId, cached = null) {
   const empty = () => ({ userId, profile: null, preferences: initialPreferences(userId), status: 'loading', error: '', saving: false });
-  const [state, setState] = useState(empty);
+  const [state, setState] = useState(() => cached?.profile ? { ...empty(), profile: cached.profile, preferences: { ...initialPreferences(userId), ...cached.preferences }, status: 'cached' } : empty());
   const scope = useRef(userId);
   const current = useRef(state);
   const revision = useRef(0);
@@ -38,7 +40,7 @@ export function useUserSettings(userId) {
         setState({ userId, ...result, preferences, status: 'ready', error: '', saving: false });
       }
     } catch {
-      if (scope.current === userId && request === revision.current) setState({ ...empty(), status: 'error', error: 'Settings unavailable. Your Training data is still accessible.' });
+      if (scope.current === userId && request === revision.current) setState(previous => ({ ...empty(), ...(previous.userId === userId && previous.profile ? { profile: previous.profile, preferences: previous.preferences } : {}), status: 'error', error: 'Settings unavailable. Your Training data is still accessible.' }));
     }
   }, [userId]);
   useEffect(() => {

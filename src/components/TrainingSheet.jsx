@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X } from 'lucide-react';
+import { useSheetDrag } from '../hooks/useSheetDrag';
 import { t } from '../i18n';
+import '../styles/sheet.css';
 
 export function TrainingSheet({ title, ariaLabel = title, onBack, backRef, onClose, children, busy = false, className = '', triggerRef, requestCloseRef }) {
   const dialog = useRef(null);
   const closeAction = useRef(onClose);
   closeAction.current = onClose;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const timer = useRef(null);
   const closingRef = useRef(false);
   const motion = useRef(null);
@@ -65,6 +69,8 @@ export function TrainingSheet({ title, ariaLabel = title, onBack, backRef, onClo
     }
     timer.current = setTimeout(() => { closeAction.current(); if (typeof afterClose === 'function') afterClose(); }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 210);
   };
+  // The dragged sheet has already left the screen, so it closes without the exit animation.
+  useSheetDrag(dialog, { canDismiss: () => !busyRef.current && !closingRef.current, onDismiss: () => { closingRef.current = true; closeAction.current(); } });
   if (requestCloseRef) requestCloseRef.current = afterClose => close(afterClose,true);
   return createPortal(<dialog ref={dialog} tabIndex={-1} className={`training-sheet ${className}`} data-closing={closing} data-fluid={fluid} aria-label={t(ariaLabel)} aria-modal="true" onPointerDown={event => {
     if (!fluid || !closingRef.current || forcedDismiss.current) return;
@@ -73,8 +79,8 @@ export function TrainingSheet({ title, ariaLabel = title, onBack, backRef, onClo
     closingRef.current = false; setClosing(false);
     motion.current.updatePlaybackRate(1); motion.current.play();
   }} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === dialog.current) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); } }}>
-    <div className="training-sheet-handle" />
-    <header>{onBack ? <button ref={backRef} type="button" className="training-picker-back" aria-label={t('Back')} disabled={busy || closing} onClick={onBack}><ArrowLeft size={19} /><span>{t('Back')}</span></button> : null}<h2>{t(title)}</h2><button type="button" className="icon-button" title={t('Close')} aria-label={t('Close')} disabled={busy || closing} onClick={close}><X size={22} /></button></header>
+    <div data-sheet-drag className="training-sheet-handle" />
+    <header data-sheet-drag>{onBack ? <button ref={backRef} type="button" className="training-picker-back" aria-label={t('Back')} disabled={busy || closing} onClick={onBack}><ArrowLeft size={19} /><span>{t('Back')}</span></button> : null}<h2>{t(title)}</h2><button type="button" className="icon-button" title={t('Close')} aria-label={t('Close')} disabled={busy || closing} onClick={close}><X size={22} /></button></header>
     <div className="training-sheet-content" inert={closing ? '' : undefined}>{children}</div>
   </dialog>, document.body);
 }

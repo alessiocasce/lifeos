@@ -1,0 +1,50 @@
+/* Anchored to the visual viewport, so the keyboard lifts the sheet instead of covering it. */
+.lifeos-sheet {
+  --sheet-gap: calc(8px + env(safe-area-inset-bottom));
+  position: fixed; inset: auto 0; top: calc(var(--lifeos-viewport-top, 0px) + var(--lifeos-viewport-height, 100dvh) - var(--sheet-gap)); transform: translateY(-100%);
+  box-sizing: border-box; width: calc(100% - 16px); max-width: 520px; max-height: calc(var(--lifeos-viewport-height, 100dvh) - var(--sheet-gap) - env(safe-area-inset-top) - 12px); margin: 0 auto; padding: 0;
+  overflow: hidden; border: 1px solid var(--ui-line); border-radius: 24px; background: var(--ui-surface); color: var(--ui-ink); box-shadow: 0 -8px 50px #0008; outline: none;
+}
+html[data-keyboard-viewport] .lifeos-sheet { --sheet-gap: 8px; }
+.lifeos-sheet[open] { display: flex; flex-direction: column; animation: sheet-in 320ms cubic-bezier(.22, 1, .36, 1); }
+.lifeos-sheet[data-closing='true'] { animation: sheet-out 200ms ease-in forwards; }
+.lifeos-sheet::backdrop { background: #000a; opacity: var(--sheet-dim, 1); backdrop-filter: none; animation: sheet-dim-in 240ms ease-out; }
+.lifeos-sheet[data-closing='true']::backdrop { animation: sheet-dim-out 200ms ease-in forwards; }
+:is(.training-sheet, .utility-sheet)::backdrop { opacity: var(--sheet-dim, 1); }
+.training-sheet-handle, .utility-sheet .sheet-handle { position: relative; }
+:is(.training-sheet-handle, .utility-sheet .sheet-handle)::before { content: ''; position: absolute; inset: -12px -120px -10px; }
+.sheet-top { flex: none; padding: 9px 12px 8px 20px; }
+.sheet-handle { display: block; width: 36px; height: 5px; margin: 0 auto 6px; border-radius: 3px; background: color-mix(in srgb, var(--ui-muted) 45%, transparent); }
+.sheet-top > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheet-top h2 { min-width: 0; overflow-wrap: anywhere; font-size: 1.25rem; font-weight: 650; line-height: 1.25; letter-spacing: -.017em; }
+.sheet-close { display: grid; flex: none; place-items: center; width: 44px; height: 44px; color: var(--ui-muted); position: relative; }
+.sheet-close::before { content: ''; position: absolute; inset: 6px; z-index: -1; border-radius: 50%; background: var(--ui-raised); }
+.sheet-close { z-index: 0; }
+.sheet-close:active { opacity: .55; }
+.sheet-close:disabled { opacity: .35; }
+.sheet-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 20px 20px; }
+@media (max-width: 767px) { [data-sheet-drag] { touch-action: none; user-select: none; -webkit-user-select: none; } }
+@keyframes sheet-in { from { transform: translateY(calc(var(--sheet-gap) + 8px)); } to { transform: translateY(-100%); } }
+@keyframes sheet-out { from { transform: translateY(-100%); } to { transform: translateY(calc(var(--sheet-gap) + 8px)); } }
+@keyframes sheet-dim-in { from { opacity: 0; } }
+@keyframes sheet-dim-out { to { opacity: 0; } }
+@media (min-width: 768px) {
+  .lifeos-sheet { top: 50%; transform: translateY(-50%); max-height: min(86dvh, 760px); border-radius: 20px; box-shadow: 0 24px 80px #0009; }
+  .sheet-top { padding-top: 16px; }
+  .sheet-handle { display: none; }
+  @keyframes sheet-in { from { opacity: 0; transform: translateY(calc(-50% + 14px)) scale(.985); } to { opacity: 1; transform: translateY(-50%); } }
+  @keyframes sheet-out { from { opacity: 1; transform: translateY(-50%); } to { opacity: 0; transform: translateY(calc(-50% + 14px)) scale(.985); } }
+}
+@media (prefers-reduced-motion: reduce) { .lifeos-sheet[open], .lifeos-sheet::backdrop { animation: none; } }
+@media (prefers-contrast: more) { .lifeos-sheet { border-color: var(--ui-ink); } }
+
+/* The message with Undo. It sits above the dock and never blocks the page. */
+.lifeos-toast { position: fixed; z-index: 45; left: 12px; right: 12px; bottom: calc(var(--lifeos-mobile-dock-clearance, 84px) + 4px); display: flex; align-items: center; gap: 12px; max-width: 460px; min-height: 52px; margin: 0 auto; padding: 4px 6px 4px 18px; border: 1px solid var(--ui-line); border-radius: 16px; background: var(--ui-raised); color: var(--ui-ink); font-size: .9375rem; line-height: 1.35; box-shadow: 0 8px 30px #0007; animation: toast-in 260ms cubic-bezier(.22, 1, .36, 1); }
+.lifeos-toast > p { flex: 1; min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
+.lifeos-toast > button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--ui-blue); font-weight: 650; }
+.lifeos-toast > button:active { opacity: .55; }
+.lifeos-toast[data-tone='error'] { border-color: #a4515b; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(16px); } }
+@media (min-width: 768px) { .lifeos-toast { left: auto; right: 28px; bottom: 28px; margin: 0; min-width: 320px; } }
+@media (prefers-reduced-motion: reduce) { .lifeos-toast { animation: none; } }
+html[data-keyboard-open='true'] .lifeos-toast { display: none; }

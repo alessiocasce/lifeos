@@ -3,10 +3,14 @@ import { recoveryReturn } from '../utils/authRecovery';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { useUserSettings } from '../hooks/useUserSettings';
 import { workoutRestApi } from '../services/workoutRestApi';
-import { setLanguage } from '../i18n';
+import { setLanguage, t } from '../i18n';
 import { avatarCache } from '../utils/avatarCache';
 import { isValidTabId, pathToTab, tabFromCurrentPath, tabToPath } from '../utils/tabRoutes';
-import { localDate } from '../utils/date';
+import { addDays, localDate } from '../utils/date';
+import { createUndoQueue, UNDO_MS } from '../utils/undoQueue';
+import { dismissToast, showToast } from '../utils/toast';
+import { dropRecord, failRecord, overlayRecords, queueRecord, readRecords, settleRecord } from '../utils/recordOutbox';
+import { eraseSnapshots, readLastAccount, readSnapshot, rememberAccount, writeSnapshot } from '../utils/snapshot';
 import { normalizeHygieneObject } from '../utils/habits';
 import { dropWorkoutOutbox, failOutbox, friendlyWorkoutError, hasPendingSets, isNetworkError, overlayOutbox, queueOutbox, readOutbox, settleOutbox, withTimeout } from '../utils/workoutOutbox';
 import { chooseWorkoutSession, clearTrainingUser, clearWorkoutDraft, isForgottenWorkout, readTrainingWorkspace, shouldResumeTraining, writeTrainingWorkspace } from '../utils/workoutContinuity';
@@ -36,6 +40,20 @@ const LifeOSContext = createContext(null);
 const today = () => localDate();
 const SET_SAVE_TIMEOUT_MS = 14000;
 const OUTBOX_RETRY_MS = 30000;
+const SCREEN_DATA = {
+  home: ['calendar', 'memos', 'workouts', 'workout_templates', 'health', 'projects'],
+  workout: ['workouts', 'workout_templates'],
+  calendar: ['calendar'], memos: ['memos'], health: ['health'],
+  finances: ['selected_month_expenses', 'expenses'],
+  projects: ['projects', 'project_money'],
+  recap: ['workouts', 'calendar', 'memos', 'expenses', 'health', 'projects'],
+};
+// The account this device was left open on, so the app opens filled in and checks behind.
+function readBoot() {
+  if (!isSupabaseConfigured || recoveryReturn || /access_token=|[?&]code=|error=/.test(window.location.href)) return { user: null, snapshot: {} };
+  const user = readLastAccount(), snapshot = readSnapshot(user?.id);
+  return snapshot.profile?.username ? { user, snapshot } : { user: null, snapshot: {} };
+}
 const WORKOUT_ACTIONS = ['createWorkoutSession', 'updateWorkoutSession', 'endWorkoutSession', 'deleteWorkoutSession',
   'createWorkoutSet', 'updateWorkoutSet', 'deleteWorkoutSet', 'deleteWorkoutExercise', 'saveWorkoutTemplateDraft',
   'createWorkoutTemplate', 'updateWorkoutTemplate', 'deleteWorkoutTemplate', 'createWorkoutTemplateExercise',
@@ -43,12 +61,13 @@ const WORKOUT_ACTIONS = ['createWorkoutSession', 'updateWorkoutSession', 'endWor
 
 export function LifeOSProvider({ children }) {
   const [activeTab, setActiveTabState] = useState(() => tabFromCurrentPath());
-  const [authUser, setAuthUser] = useState(null);
+  const [boot] = useState(readBoot);
+  const [authUser, setAuthUser] = useState(boot.user);
   const [passwordRecovery, setPasswordRecovery] = useState(recoveryReturn);
-  const userSettings = useUserSettings(authUser?.id);
+  const userSettings = useUserSettings(authUser?.id, boot.user && boot.user.id === authUser?.id ? boot.snapshot : null);
   useEffect(() => { avatarCache.clear(); return () => avatarCache.clear(); }, [authUser?.id]);
   useEffect(() => { setLanguage(userSettings.preferences.language); }, [authUser?.id, userSettings.preferences.language]);
-  const [authStatus, setAuthStatus] = useState(isSupabaseConfigured ? 'loading' : 'not-configured');
+  const [authStatus, setAuthStatus] = useState(boot.user ? 'ready' : isSupabaseConfigured ? 'loading' : 'not-configured');
   const [authError, setAuthError] = useState('');
   const [serverWorkoutSessions, setWorkoutSessions] = useState([]);
   const [outbox, setOutbox] = useState([]);
@@ -84,25 +103,44 @@ export function LifeOSProvider({ children }) {
     setWorkoutSessions(change);
   }, []);
   const replayWorkoutChanges = useCallback(rows => workoutJournal.current.reduce((current, change) => change(current), rows), []);
-  const [workoutTemplates, setWorkoutTemplates] = useState([]);
+  const [workoutTemplates, setWorkoutTemplates] = useState(() => sortWorkoutTemplates(boot.snapshot.workoutTemplates));
   const [workoutTemplatesStatus, setWorkoutTemplatesStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [workoutTemplatesError, setWorkoutTemplatesError] = useState('');
   const [healthLogs, setHealthLogs] = useState([]);
   const [healthLogsStatus, setHealthLogsStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [healthLogsError, setHealthLogsError] = useState('');
-  const [expenses, setExpenses] = useState([]);
+  // Rows as the server returned them. Waiting changes and pending deletions are drawn over
+  // them below, so every screen agrees and a refresh can never undo what was just done.
+  const [records, setRecords] = useState(() => readRecords(boot.user?.id));
+  const [undoing, setUndoing] = useState([]);
+  const deletedIds = useRef(new Set());
+  const recordRevision = useRef({ expense: 0, memo: 0, event: 0 });
+  const failedLoads = useRef(new Set());
+  const lastExpenseMonthRange = useRef(null);
+  const view = (rows, kind) => {
+    const hidden = new Set(undoing.flatMap(entry => entry.ids));
+    return overlayRecords(rows, records, kind).filter(row => !hidden.has(row.id) && !deletedIds.current.has(row.id));
+  };
+  const [serverExpenses, setExpenses] = useState(() => boot.snapshot.expenses ?? []);
+  const expenses = useMemo(() => sortExpenses(view(serverExpenses, 'expense')), [serverExpenses, records, undoing]);
   const [expensesStatus, setExpensesStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [expensesError, setExpensesError] = useState('');
-  const [monthlyExpenses, setMonthlyExpenses] = useState([]);
+  const [serverMonthlyExpenses, setMonthlyExpenses] = useState([]);
+  const monthlyExpenses = useMemo(() => {
+    const range = lastExpenseMonthRange.current;
+    return sortExpenses(view(serverMonthlyExpenses, 'expense').filter(row => !range || row.spent_on >= range.startDate && row.spent_on < range.endDate));
+  }, [serverMonthlyExpenses, records, undoing]);
   const [monthlyExpensesStatus, setMonthlyExpensesStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [monthlyExpensesError, setMonthlyExpensesError] = useState('');
-  const [calendarEvents, setCalendarEvents] = useState([]);
+  const [serverCalendarEvents, setCalendarEvents] = useState(() => boot.snapshot.calendarEvents ?? []);
+  const calendarEvents = useMemo(() => sortCalendarEvents(view(serverCalendarEvents, 'event')), [serverCalendarEvents, records, undoing]);
   const [calendarEventsStatus, setCalendarEventsStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [calendarEventsError, setCalendarEventsError] = useState('');
-  const [memos, setMemos] = useState([]);
+  const [serverMemos, setMemos] = useState(() => boot.snapshot.memos ?? []);
+  const memos = useMemo(() => sortMemos(view(serverMemos, 'memo')), [serverMemos, records, undoing]);
   const [memosStatus, setMemosStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [memosError, setMemosError] = useState('');
-  const [projects, setProjects] = useState([]);
+  const [projects, setProjects] = useState(() => sortProjects(boot.snapshot.projects));
   const [projectsStatus, setProjectsStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [projectsError, setProjectsError] = useState('');
   const [projectSessions, setProjectSessions] = useState([]);
@@ -137,9 +175,9 @@ export function LifeOSProvider({ children }) {
   const [refreshError, setRefreshError] = useState('');
   const [lastRefreshAt, setLastRefreshAt] = useState(null);
   const [unsavedWorkBySource, setUnsavedWorkBySource] = useState({});
-  const lastAuthUserId = useRef(null);
+  const lastAuthUserId = useRef(boot.user?.id ?? null);
   const lastCalendarRangeRequest = useRef(0);
-  const lastExpenseMonthRange = useRef(null);
+  const calendarSpan = useRef(null);
   const refreshPromiseRef = useRef(null);
   const activeAiThreadIdRef = useRef(null);
   const activeWorkoutIdRef = useRef(activeWorkoutId);
@@ -181,12 +219,17 @@ export function LifeOSProvider({ children }) {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const undoQueue = useRef(null);
   const clearUserScopedState = useCallback((status = 'idle') => {
     historyPaging.current = { cursor: null, pages: 1, generation: historyPaging.current.generation + 1, loading: false, hasMore: false };
     setWorkoutHistory({ hasMore: false, loading: false, error: '' });
     pinnedHistoryWorkout.current = null;
     setWorkoutSessions([]);
     setOutbox([]);
+    setRecords([]);
+    undoQueue.current?.drop();
+    deletedIds.current.clear();
+    calendarSpan.current = null;
     workoutJournal.current = [];
     unresolvedSetSave.current = null;
     continuedWorkoutId.current = null;
@@ -265,6 +308,7 @@ export function LifeOSProvider({ children }) {
         if (!active) return;
         const nextUser = session?.user ?? null;
         if (lastAuthUserId.current !== (nextUser?.id ?? null)) {
+          if (lastAuthUserId.current) eraseSnapshots();
           clearUserScopedState(nextUser ? 'idle' : 'no-session');
           lastAuthUserId.current = nextUser?.id ?? null;
         }
@@ -272,7 +316,8 @@ export function LifeOSProvider({ children }) {
         setAuthStatus('ready');
       })
       .catch((error) => {
-        if (!active) return;
+        // Offline with an expired session: what this device already knows stays usable.
+        if (!active || boot.user && lastAuthUserId.current === boot.user.id) return;
         setAuthError(error.message || 'Failed to load Supabase session.');
         setAuthStatus('error');
       });
@@ -280,10 +325,13 @@ export function LifeOSProvider({ children }) {
     const subscription = authApi.onAuthStateChange((_event, session) => {
       if (_event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
       if (_event === 'SIGNED_OUT') setPasswordRecovery(false);
+      // A session that could not be refreshed yet is not a sign-out; getSession settles it.
+      if (_event === 'INITIAL_SESSION' && !session && boot.user && lastAuthUserId.current === boot.user.id) return;
       const nextUser = session?.user ?? null;
       if (lastAuthUserId.current !== (nextUser?.id ?? null)) {
         if (lastAuthUserId.current) {
           clearTrainingUser(lastAuthUserId.current);
+          eraseSnapshots();
           workoutRestApi.detachLocalDevice().catch(() => {});
         }
         workspaceRestoredFor.current = null;
@@ -361,6 +409,7 @@ export function LifeOSProvider({ children }) {
       setWorkoutHistory(previous => ({ ...previous, loading: false, error: message }));
       setWorkoutSessionsError(message || 'Failed to load workout sessions.');
       setWorkoutSessionsStatus('error');
+      failedLoads.current.add('workouts');
     }
   }, [authUser, replayWorkoutChanges]);
 
@@ -499,6 +548,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setWorkoutTemplatesError(friendlyWorkoutError(error).message || 'Failed to load workout templates.');
       setWorkoutTemplatesStatus('error');
+      failedLoads.current.add('workout_templates');
     }
   }, [authUser]);
 
@@ -529,12 +579,22 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setHealthLogsError(error.message || 'Failed to load health logs.');
       setHealthLogsStatus('error');
+      failedLoads.current.add('health');
     }
   }, [authUser]);
 
   useEffect(() => {
     loadHealthLogs();
   }, [loadHealthLogs]);
+
+  // A list read while something was being saved may miss it, so it is read again.
+  const readSettled = useCallback(async (kind, read) => {
+    for (let attempt = 0; ; attempt++) {
+      const before = recordRevision.current[kind];
+      const rows = await read();
+      if (before === recordRevision.current[kind] || attempt === 2) return rows;
+    }
+  }, []);
 
   const loadExpenses = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -551,13 +611,14 @@ export function LifeOSProvider({ children }) {
     setExpensesStatus('loading');
     setExpensesError('');
     try {
-      const rows = await expenseApi.list();
+      const rows = await readSettled('expense', () => expenseApi.list());
       if (lastAuthUserId.current !== authUser.id) return;
       setExpenses(sortExpenses(rows ?? []));
       setExpensesStatus('ready');
     } catch (error) {
       setExpensesError(error.message || 'Failed to load expenses.');
       setExpensesStatus('error');
+      failedLoads.current.add('expenses');
     }
   }, [authUser]);
 
@@ -581,8 +642,8 @@ export function LifeOSProvider({ children }) {
     setMonthlyExpensesStatus('loading');
     setMonthlyExpensesError('');
     try {
-      const rows = await expenseApi.listByDateRange(startDate, endDate);
-      if (lastAuthUserId.current !== authUser.id) return [];
+      const rows = await readSettled('expense', () => expenseApi.listByDateRange(startDate, endDate));
+      if (lastAuthUserId.current !== authUser.id || lastExpenseMonthRange.current?.startDate !== startDate) return [];
       const sortedRows = sortExpenses(rows ?? []);
       setMonthlyExpenses(sortedRows);
       setMonthlyExpensesStatus('ready');
@@ -590,6 +651,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setMonthlyExpensesError(error.message || 'Failed to load monthly expenses.');
       setMonthlyExpensesStatus('error');
+      failedLoads.current.add('selected_month_expenses');
       return [];
     }
   }, [authUser]);
@@ -612,55 +674,32 @@ export function LifeOSProvider({ children }) {
       return [];
     }
 
-    const requestId = lastCalendarRangeRequest.current + 1;
-    lastCalendarRangeRequest.current = requestId;
+    const requestId = ++lastCalendarRangeRequest.current;
+    const span = calendarSpan.current;
+    calendarSpan.current = span ? { start: span.start < startDate ? span.start : startDate, end: span.end > endDate ? span.end : endDate } : { start: startDate, end: endDate };
     setCalendarEventsStatus('loading');
     setCalendarEventsError('');
     try {
-      const rows = await calendarEventApi.listByRange(startDate, endDate);
-      if (lastAuthUserId.current !== authUser.id || lastCalendarRangeRequest.current !== requestId) return [];
-      const sortedRows = sortCalendarEvents(rows ?? []);
-      setCalendarEvents(sortedRows);
-      setCalendarEventsStatus('ready');
-      return sortedRows;
+      const rows = await readSettled('event', () => calendarEventApi.listByRange(startDate, endDate));
+      if (lastAuthUserId.current !== authUser.id) return [];
+      // Only the days just read are replaced; the rest of the calendar stays on screen.
+      const read = new Set((rows ?? []).map(row => row.id));
+      setCalendarEvents(previous => [...previous.filter(row => !read.has(row.id) && (row.event_date < startDate || row.event_date >= endDate)), ...(rows ?? [])]);
+      if (lastCalendarRangeRequest.current === requestId) setCalendarEventsStatus('ready');
+      return sortCalendarEvents(rows ?? []);
     } catch (error) {
       if (lastAuthUserId.current !== authUser.id || lastCalendarRangeRequest.current !== requestId) return [];
       setCalendarEventsError(calendarErrorMessage(error, 'Failed to load calendar events.'));
       setCalendarEventsStatus('error');
+      failedLoads.current.add('calendar');
       return [];
     }
-  }, [authUser]);
+  }, [authUser, readSettled]);
 
-  const loadAllCalendarEvents = useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setCalendarEventsStatus('not-configured');
-      return [];
-    }
-    if (!authUser) {
-      lastCalendarRangeRequest.current += 1;
-      setCalendarEvents([]);
-      setCalendarEventsStatus('no-session');
-      return [];
-    }
-
-    const requestId = lastCalendarRangeRequest.current + 1;
-    lastCalendarRangeRequest.current = requestId;
-    setCalendarEventsStatus('loading');
-    setCalendarEventsError('');
-    try {
-      const rows = await calendarEventApi.list();
-      if (lastAuthUserId.current !== authUser.id || lastCalendarRangeRequest.current !== requestId) return [];
-      const sortedRows = sortCalendarEvents(rows ?? []);
-      setCalendarEvents(sortedRows);
-      setCalendarEventsStatus('ready');
-      return sortedRows;
-    } catch (error) {
-      if (lastAuthUserId.current !== authUser.id || lastCalendarRangeRequest.current !== requestId) return [];
-      setCalendarEventsError(calendarErrorMessage(error, 'Failed to load calendar events.'));
-      setCalendarEventsStatus('error');
-      throw error;
-    }
-  }, [authUser]);
+  const reloadCalendar = useCallback(() => {
+    const day = today(), span = calendarSpan.current;
+    return loadCalendarRange(span?.start ?? day, span?.end ?? addDays(day, 2));
+  }, [loadCalendarRange]);
 
   const loadMemos = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -677,7 +716,7 @@ export function LifeOSProvider({ children }) {
     setMemosStatus('loading');
     setMemosError('');
     try {
-      const rows = await memoApi.list();
+      const rows = await readSettled('memo', () => memoApi.list());
       if (lastAuthUserId.current !== authUser.id) return [];
       const sortedRows = sortMemos(rows ?? []);
       setMemos(sortedRows);
@@ -686,6 +725,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setMemosError(memoErrorMessage(error, 'Failed to load memos.'));
       setMemosStatus('error');
+      failedLoads.current.add('memos');
       return [];
     }
   }, [authUser]);
@@ -728,6 +768,7 @@ export function LifeOSProvider({ children }) {
       setProjectsError(message);
       setProjectSessionsError(message);
       setProjectsStatus('error');
+      failedLoads.current.add('projects');
       setProjectSessionsStatus('error');
       return [];
     }
@@ -762,6 +803,7 @@ export function LifeOSProvider({ children }) {
       const message = projectErrorMessage(error, 'Failed to load project money entries.');
       setProjectMoneyEntriesError(message);
       setProjectMoneyEntriesStatus('error');
+      failedLoads.current.add('project_money');
       return [];
     }
   }, [authUser]);
@@ -822,6 +864,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setAiActionLogsError(error.message || 'Failed to load AI action history.');
       setAiActionLogsStatus('error');
+      failedLoads.current.add('ai_actions');
       return [];
     }
   }, [authUser]);
@@ -862,6 +905,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setAiChatThreadsError(brainErrorMessage(error, 'Failed to load Brain conversations.'));
       setAiChatThreadsStatus('error');
+      failedLoads.current.add('ai_chat_threads');
       return [];
     }
   }, [authUser]);
@@ -897,6 +941,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setAiChatMessagesError(brainErrorMessage(error, 'Failed to load Brain messages.'));
       setAiChatMessagesStatus('error');
+      failedLoads.current.add('ai_chat_messages');
       return [];
     }
   }, [activeAiThreadId, authUser]);
@@ -927,6 +972,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setAiMemoriesError(brainErrorMessage(error, 'Failed to load Brain memory.'));
       setAiMemoriesStatus('error');
+      failedLoads.current.add('ai_memories');
       return [];
     }
   }, [authUser]);
@@ -957,6 +1003,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setAiInsightsError(brainErrorMessage(error, 'Failed to load Brain insights.'));
       setAiInsightsStatus('error');
+      failedLoads.current.add('ai_insights');
       return [];
     }
   }, [authUser]);
@@ -987,6 +1034,7 @@ export function LifeOSProvider({ children }) {
     } catch (error) {
       setAiVaultError(brainErrorMessage(error, 'Failed to load Brain Vault.'));
       setAiVaultStatus('error');
+      failedLoads.current.add('ai_vault');
       return [];
     }
   }, [authUser]);
@@ -994,6 +1042,139 @@ export function LifeOSProvider({ children }) {
   useEffect(() => {
     loadAiVaultDocuments();
   }, [loadAiVaultDocuments]);
+
+  const recordKinds = useMemo(() => ({
+    expense: { api: expenseApi, change: fn => { setExpenses(fn); setMonthlyExpenses(fn); }, message: error => error?.message || 'Failed to save expense.' },
+    memo: { api: memoApi, change: setMemos, message: error => memoErrorMessage(error, 'Failed to save memo.') },
+    event: { api: calendarEventApi, change: setCalendarEvents, message: error => calendarErrorMessage(error, 'Failed to save calendar event.') },
+  }), []);
+  const applyRecord = useCallback((kind, change) => { recordRevision.current[kind] += 1; recordKinds[kind].change(change); }, [recordKinds]);
+
+  // Send expenses, memos and events that are waiting on this device, oldest first.
+  const flushingRecords = useRef(null);
+  const syncRecords = useCallback(() => {
+    const userId = authUser?.id;
+    if (!userId) return Promise.resolve();
+    if (flushingRecords.current?.userId === userId) return flushingRecords.current.promise;
+    const run = async () => {
+      for (const { id } of readRecords(userId)) {
+        const entry = readRecords(userId).find(item => item.id === id);
+        if (!entry) continue;
+        const { api, message } = recordKinds[entry.kind];
+        try {
+          if (entry.op === 'delete') {
+            await withTimeout(api.delete(id), SET_SAVE_TIMEOUT_MS);
+            if (lastAuthUserId.current !== userId) return;
+            deletedIds.current.add(id);
+            applyRecord(entry.kind, rows => rows.filter(row => row.id !== id));
+          } else {
+            const saved = await withTimeout(entry.op === 'create' ? api.create({ ...entry.row, id }) : api.update(id, entry.row), SET_SAVE_TIMEOUT_MS);
+            if (lastAuthUserId.current !== userId) return;
+            applyRecord(entry.kind, rows => [saved, ...rows.filter(row => row.id !== id)]);
+          }
+          settleRecord(userId, id, entry.rev);
+        } catch (error) {
+          if (lastAuthUserId.current !== userId) return;
+          if (isNetworkError(error) || ['42501', 'PGRST301', 'PGRST303'].includes(error?.code)) return;
+          if (entry.op === 'delete') {
+            dropRecord(userId, id);
+            showToast({ message: t('Could not delete it. It is back in the list.'), tone: 'error', duration: 6000 });
+          } else if (entry.op === 'update' && error?.code === 'PGRST116') dropRecord(userId, id);
+          else failRecord(userId, id, entry.rev, message(error));
+        } finally {
+          if (lastAuthUserId.current === userId) setRecords(readRecords(userId));
+        }
+      }
+    };
+    const promise = run().finally(() => { if (flushingRecords.current?.promise === promise) flushingRecords.current = null; });
+    flushingRecords.current = { userId, promise };
+    return promise;
+  }, [authUser, applyRecord, recordKinds]);
+  const syncRecordsRef = useRef(syncRecords);
+  syncRecordsRef.current = syncRecords;
+
+  if (!undoQueue.current) undoQueue.current = createUndoQueue({
+    onChange: setUndoing,
+    onStart: entry => { entry.toast = showToast({ message: entry.message, duration: UNDO_MS, action: () => undoQueue.current.undo(entry.key) }); },
+    onSettled: entry => dismissToast(entry.toast),
+    onError: (entry, error) => { showToast({ message: t(error?.message || 'Could not delete it. It is back in the list.'), tone: 'error', duration: 6000 }); },
+  });
+
+  const saveRecord = async (kind, op, id, row) => {
+    const { api, message } = recordKinds[kind], userId = authUser.id;
+    const keep = () => {
+      if (!queueRecord(userId, { kind, op, id, row })) return false;
+      setRecords(readRecords(userId));
+      return { ...row, id, pending: true };
+    };
+    // Something is already waiting for this row: add to it, so the order can never flip.
+    if (readRecords(userId).some(entry => entry.id === id)) {
+      const kept = keep();
+      if (kept) { void syncRecords(); return kept; }
+    }
+    try {
+      const saved = await withTimeout(op === 'create' ? api.create({ ...row, id }) : api.update(id, row), SET_SAVE_TIMEOUT_MS);
+      if (lastAuthUserId.current === userId) applyRecord(kind, rows => [saved, ...rows.filter(item => item.id !== id)]);
+      return saved;
+    } catch (error) {
+      const kept = lastAuthUserId.current === userId && isNetworkError(error) && keep();
+      if (!kept) throw new Error(message(error));
+      showToast({ message: t('Saved on this device. It will sync when you are back online.') });
+      return kept;
+    }
+  };
+  // Hidden at once, deleted a few seconds later. Writing the deletion down first means it
+  // still happens if the app is closed or the connection drops.
+  const removeRecord = (kind, id, message) => {
+    const userId = authUser.id;
+    undoQueue.current.add({ key: id, ids: [id], message: t(message), commit: async () => {
+      if (!queueRecord(userId, { kind, op: 'delete', id })) { await recordKinds[kind].api.delete(id); applyRecord(kind, rows => rows.filter(row => row.id !== id)); return; }
+      setRecords(readRecords(userId));
+      await syncRecordsRef.current();
+      if (readRecords(userId).some(entry => entry.id === id && entry.op === 'delete')) void syncRecordsRef.current();
+    } });
+  };
+
+  useEffect(() => {
+    if (!authUser) return undefined;
+    const attempt = () => { if (document.visibilityState !== 'hidden' && readRecords(authUser.id).length) void syncRecords(); };
+    const leave = () => { if (document.visibilityState === 'hidden') void undoQueue.current.flush(); };
+    const pageHide = () => { void undoQueue.current.flush(); };
+    setRecords(readRecords(authUser.id));
+    attempt();
+    const interval = setInterval(attempt, OUTBOX_RETRY_MS);
+    window.addEventListener('online', attempt);
+    window.addEventListener('pageshow', attempt);
+    window.addEventListener('pagehide', pageHide);
+    document.addEventListener('visibilitychange', attempt);
+    document.addEventListener('visibilitychange', leave);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', attempt);
+      window.removeEventListener('pageshow', attempt);
+      window.removeEventListener('pagehide', pageHide);
+      document.removeEventListener('visibilitychange', attempt);
+      document.removeEventListener('visibilitychange', leave);
+    };
+  }, [authUser, syncRecords]);
+
+  // Keep what the next opening needs. Only complete, server-confirmed lists are written.
+  useEffect(() => {
+    if (!authUser) return undefined;
+    const patch = {
+      ...(userSettings.status === 'ready' && userSettings.userId === authUser.id ? { profile: userSettings.profile, preferences: userSettings.preferences } : {}),
+      ...(calendarEventsStatus === 'ready' ? { calendarEvents: serverCalendarEvents } : {}),
+      ...(memosStatus === 'ready' ? { memos: serverMemos } : {}),
+      ...(projectsStatus === 'ready' ? { projects } : {}),
+      ...(expensesStatus === 'ready' ? { expenses: serverExpenses } : {}),
+      ...(workoutTemplatesStatus === 'ready' ? { workoutTemplates } : {}),
+    };
+    const timer = setTimeout(() => {
+      if (lastAuthUserId.current !== authUser.id || !Object.keys(patch).length) return;
+      if (writeSnapshot(authUser.id, patch, { today: today() })) rememberAccount(authUser);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [authUser, userSettings, serverCalendarEvents, calendarEventsStatus, serverMemos, memosStatus, projects, projectsStatus, serverExpenses, expensesStatus, workoutTemplates, workoutTemplatesStatus]);
 
   const setUnsavedWork = useCallback((sourceId, meaningful, label = '') => {
     if (!sourceId) return;
@@ -1024,51 +1205,41 @@ export function LifeOSProvider({ children }) {
     setRefreshState('refreshing');
     setRefreshError('');
     const todayValue = today();
-    const expenseMonthRange = lastExpenseMonthRange.current ?? {
-      startDate: startOfMonth(todayValue),
-      endDate: startOfNextMonth(todayValue),
+    const month = lastExpenseMonthRange.current ?? { startDate: startOfMonth(todayValue), endDate: startOfNextMonth(todayValue) };
+    const loaders = {
+      health: loadHealthLogs,
+      workouts: loadWorkoutSessions,
+      workout_templates: loadWorkoutTemplates,
+      expenses: loadExpenses,
+      selected_month_expenses: () => loadExpenseMonth(month.startDate, month.endDate),
+      calendar: reloadCalendar,
+      memos: loadMemos,
+      projects: loadProjects,
+      project_money: loadProjectMoneyEntries,
+      ai_chat_threads: loadAiChatThreads,
+      ai_chat_messages: () => loadAiChatMessages(activeAiThreadId),
+      ai_memories: loadAiMemories,
+      ai_insights: loadAiInsights,
+      ai_vault: loadAiVaultDocuments,
+      ai_actions: () => loadAiActionLogs(10),
     };
-    const tasks = [
-      ['health', loadHealthLogs()],
-      ['workouts', loadWorkoutSessions()],
-      ['workout_templates', loadWorkoutTemplates()],
-      ['expenses', loadExpenses()],
-      ['selected_month_expenses', loadExpenseMonth(expenseMonthRange.startDate, expenseMonthRange.endDate)],
-      ['calendar', loadAllCalendarEvents()],
-      ['memos', loadMemos()],
-      ['projects', loadProjects()],
-      ['project_money', loadProjectMoneyEntries()],
-      ['ai_chat_threads', loadAiChatThreads()],
-      ['ai_chat_messages', loadAiChatMessages(activeAiThreadId)],
-      ['ai_memories', loadAiMemories()],
-      ['ai_insights', loadAiInsights()],
-      ['ai_vault', loadAiVaultDocuments()],
-      ['ai_actions', loadAiActionLogs(10)],
-    ];
-
-    const refreshPromise = Promise.allSettled(tasks.map(([, task]) => task))
-      .then((results) => {
-        const failed = results
-          .map((result, index) => ({ result, name: tasks[index][0] }))
-          .filter(({ result }) => result.status === 'rejected')
-          .map(({ name }) => name);
+    const run = async names => {
+      names.forEach(name => failedLoads.current.delete(name));
+      const results = await Promise.allSettled(names.map(name => loaders[name]()));
+      return names.filter((name, index) => results[index].status === 'rejected' || failedLoads.current.has(name));
+    };
+    // What the open screen shows comes first; everything else follows without holding it up.
+    const shown = SCREEN_DATA[activeTabRef.current] ?? [];
+    window.dispatchEvent(new CustomEvent('lifeos:refresh', { detail: { tab: activeTabRef.current } }));
+    void syncRecords();
+    const refreshPromise = run(shown)
+      .then((failed) => {
         const ok = failed.length === 0;
-        const refreshedAt = new Date().toISOString();
         setRefreshState(ok ? 'updated' : 'failed');
         setRefreshError(ok ? '' : 'Some LifeOS data could not be refreshed.');
-        setLastRefreshAt(refreshedAt);
-        return {
-          ok,
-          reason,
-          refreshed: tasks.map(([name]) => name),
-          failed,
-          refreshedAt,
-        };
-      })
-      .catch((error) => {
-        setRefreshState('failed');
-        setRefreshError(error.message || 'Refresh failed.');
-        throw error;
+        setLastRefreshAt(new Date().toISOString());
+        void run(Object.keys(loaders).filter(name => !shown.includes(name)));
+        return { ok, reason, refreshed: shown, failed };
       })
       .finally(() => {
         refreshPromiseRef.current = null;
@@ -1085,7 +1256,8 @@ export function LifeOSProvider({ children }) {
     loadAiInsights,
     loadAiMemories,
     loadAiVaultDocuments,
-    loadAllCalendarEvents,
+    reloadCalendar,
+    syncRecords,
     loadExpenseMonth,
     loadExpenses,
     loadHealthLogs,
@@ -1124,10 +1296,12 @@ export function LifeOSProvider({ children }) {
         return data;
       },
       signOut: async () => {
+        await undoQueue.current.flush();
         // Unbind this installation before auth is lost; offline logout still unsubscribes locally.
         try { await workoutRestApi.cancel(); } catch { /* Logout must remain available offline. */ }
         try { await workoutRestApi.detachDevice(); } catch { /* No push support or already unbound. */ }
         await authApi.signOut();
+        eraseSnapshots();
         clearTrainingUser(authUser?.id);
         lastAuthUserId.current = null;
         setAuthUser(null);
@@ -1409,129 +1583,36 @@ export function LifeOSProvider({ children }) {
       loadExpenseMonth,
       loadExpenseRange,
       createExpense: async (payload) => {
-        if (!authUser) {
-          throw new Error('Sign in before creating an expense.');
-        }
-        setExpensesError('');
-        const created = await expenseApi.create(normalizeExpensePayload(payload));
-        setExpenses((prev) => sortExpenses([created, ...prev]));
-        setExpensesStatus('ready');
-        return created;
+        if (!authUser) throw new Error('Sign in before creating an expense.');
+        return saveRecord('expense', 'create', crypto.randomUUID(), normalizeExpensePayload(payload));
       },
-      updateExpense: async (id, patch) => {
-        setExpensesError('');
-        const updated = await expenseApi.update(id, normalizeExpensePayload(patch));
-        setExpenses((prev) => sortExpenses(prev.map((expense) => (expense.id === id ? updated : expense))));
-        setExpensesStatus('ready');
-        return updated;
-      },
-      deleteExpense: async (id) => {
-        setExpensesError('');
-        await expenseApi.delete(id);
-        setExpenses((prev) => prev.filter((expense) => expense.id !== id));
-        setExpensesStatus('ready');
-      },
+      updateExpense: (id, patch) => saveRecord('expense', 'update', id, normalizeExpensePayload(patch)),
+      deleteExpense: async (id) => removeRecord('expense', id, 'Expense deleted'),
       loadCalendarRange,
       createCalendarEvent: async (payload) => {
-        if (!authUser) {
-          throw new Error('Sign in before creating a calendar event.');
-        }
-        const userId = authUser.id;
-        setCalendarEventsError('');
-        try {
-          const created = await calendarEventApi.create(normalizeCalendarEventPayload(payload));
-          if (lastAuthUserId.current !== userId) return created;
-          setCalendarEvents((prev) => sortCalendarEvents([created, ...prev]));
-          setCalendarEventsStatus('ready');
-          return created;
-        } catch (error) {
-          const message = calendarErrorMessage(error, 'Failed to create calendar event.');
-          setCalendarEventsError(message);
-          throw new Error(message);
-        }
+        if (!authUser) throw new Error('Sign in before creating a calendar event.');
+        return saveRecord('event', 'create', crypto.randomUUID(), normalizeCalendarEventPayload(payload));
       },
       updateCalendarEvent: async (id, patch) => {
-        if (!authUser) {
-          throw new Error('Sign in before updating a calendar event.');
-        }
-        const userId = authUser?.id;
-        setCalendarEventsError('');
-        try {
-          const updated = await calendarEventApi.update(id, normalizeCalendarEventPayload(patch));
-          if (lastAuthUserId.current !== userId) return updated;
-          setCalendarEvents((prev) => sortCalendarEvents(prev.map((event) => (event.id === id ? updated : event))));
-          setCalendarEventsStatus('ready');
-          return updated;
-        } catch (error) {
-          const message = calendarErrorMessage(error, 'Failed to update calendar event.');
-          setCalendarEventsError(message);
-          throw new Error(message);
-        }
+        if (!authUser) throw new Error('Sign in before updating a calendar event.');
+        return saveRecord('event', 'update', id, normalizeCalendarEventPayload(patch));
       },
       deleteCalendarEvent: async (id) => {
-        if (!authUser) {
-          throw new Error('Sign in before deleting a calendar event.');
-        }
-        const userId = authUser?.id;
-        setCalendarEventsError('');
-        try {
-          await calendarEventApi.delete(id);
-          if (lastAuthUserId.current !== userId) return;
-          setCalendarEvents((prev) => prev.filter((event) => event.id !== id));
-          setCalendarEventsStatus('ready');
-        } catch (error) {
-          const message = calendarErrorMessage(error, 'Failed to delete calendar event.');
-          setCalendarEventsError(message);
-          throw new Error(message);
-        }
+        if (!authUser) throw new Error('Sign in before deleting a calendar event.');
+        removeRecord('event', id, 'Event deleted');
       },
       reloadMemos: loadMemos,
       createMemo: async (payload) => {
-        if (!authUser) {
-          throw new Error('Sign in before creating a memo.');
-        }
-        setMemosError('');
-        try {
-          const created = await memoApi.create(normalizeMemoPayload(payload));
-          setMemos((prev) => sortMemos([created, ...prev]));
-          setMemosStatus('ready');
-          return created;
-        } catch (error) {
-          const message = memoErrorMessage(error, 'Failed to create memo.');
-          setMemosError(message);
-          throw new Error(message);
-        }
+        if (!authUser) throw new Error('Sign in before creating a memo.');
+        return saveRecord('memo', 'create', crypto.randomUUID(), normalizeMemoPayload(payload));
       },
       updateMemo: async (id, patch) => {
-        if (!authUser) {
-          throw new Error('Sign in before updating a memo.');
-        }
-        setMemosError('');
-        try {
-          const updated = await memoApi.update(id, normalizeMemoPayload(patch));
-          setMemos((prev) => sortMemos(prev.map((memo) => (memo.id === id ? updated : memo))));
-          setMemosStatus('ready');
-          return updated;
-        } catch (error) {
-          const message = memoErrorMessage(error, 'Failed to update memo.');
-          setMemosError(message);
-          throw new Error(message);
-        }
+        if (!authUser) throw new Error('Sign in before updating a memo.');
+        return saveRecord('memo', 'update', id, normalizeMemoPayload(patch));
       },
       deleteMemo: async (id) => {
-        if (!authUser) {
-          throw new Error('Sign in before deleting a memo.');
-        }
-        setMemosError('');
-        try {
-          await memoApi.delete(id);
-          setMemos((prev) => prev.filter((memo) => memo.id !== id));
-          setMemosStatus('ready');
-        } catch (error) {
-          const message = memoErrorMessage(error, 'Failed to delete memo.');
-          setMemosError(message);
-          throw new Error(message);
-        }
+        if (!authUser) throw new Error('Sign in before deleting a memo.');
+        removeRecord('memo', id, 'Memo deleted');
       },
       reloadProjects: loadProjects,
       createProject: async (payload) => {
