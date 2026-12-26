@@ -1,5 +1,11 @@
 # Finances Tab Manual QA
 
+## Current screen (2026-12-26)
+
+Month total, comparison, optional budget, expenses, categories. The budget and habits need migration `20261226200000`. Tests: `tests/ui/finances.spec.js`. Shared behaviour (sheets, Undo, offline, search) is in
+[PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md) and the [full app checklist](QA_FULL_APP.md). This section replaces the
+layout descriptions below; their data rules still apply.
+
 Run this after signing in through the global auth gate. No extra schema migration should be needed if `expenses` already exists from `supabase/schema.sql`.
 
 ## Reconstruction Checkpoint (2026-10-01)

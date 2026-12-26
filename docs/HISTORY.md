@@ -3,6 +3,19 @@
 Newest-first release and handoff log moved verbatim from `PROJECT_CONTEXT.md`.
 The current architecture and module reference stays in `PROJECT_CONTEXT.md`.
 
+## Record screens rebuilt, and new daily features (2026-12-26)
+
+Calendar, Memos, Finances, Health, Projects and Home were rebuilt on one set of parts: the same sheet, list row, button
+colour, money and date format. Deleting offers Undo instead of a question. Screens open with the last data already in
+place, keep their scroll position, and expenses, memos and events can be saved offline.
+
+New: repeating events, monthly budget, own habits, vendor suggestions, comparison with last month, "Your week"
+(`/recap`), search and one-line adding (Ctrl/Cmd+K), app icon shortcuts, next workout on Home, and a workout ending with
+new bests, Rankings changes and an image to share. The screen stays on during a workout. Brain, WhatsApp and write
+guards are unchanged.
+Migration `20261226200000_personal_settings_and_repeating_events.sql` (additive: two tables, one column, four functions)
+was applied to production on 2026-12-26, before the frontend.
+
 ## Pec Deck, and the last typed names (2026-12-24)
 
 Pec Deck (arms extended) is now separate from Pectoral Machine (elbows at 90 degrees), and "pec deck fly" finds it. The

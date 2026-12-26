@@ -5,3 +5,4 @@
 - `catalog-migrations.json` — seals the applied exercise-catalog SQL (hashes). Generate only forward revisions.
 - `releases/` — one-off release bundles (for example `reliability.sql`) applied manually with the steps in the matching `docs/` checklist.
 - `operations/` — verification and one-off operational SQL (rollout checks, legacy mapping). Run by hand only; never part of normal deploys.
+- `20261226200000` adds `personal_settings`, `calendar_series` and `calendar_events.series_id`. Undo by dropping the four functions, the column and both tables; events already written stay as ordinary rows.

@@ -1,5 +1,11 @@
 # Project Progress Reliability QA
 
+## Current screen (2026-12-26)
+
+A list of projects, each with its own page: session, progress, history, money, Watch. Tests: `tests/ui/projects.spec.js`. Shared behaviour (sheets, Undo, offline, search) is in
+[PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md) and the [full app checklist](QA_FULL_APP.md). This section replaces the
+layout descriptions below; their data rules still apply.
+
 ## Reconstructed workspace (2026-10-01)
 
 Projects now have an All/Active filter and an actual active-session resume row.

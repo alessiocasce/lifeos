@@ -629,6 +629,20 @@ Current behavior:
 - OAuth deployed validation uses `npm run smoke:mcp:oauth`, which reads the link secret from `.env.local` or process env, completes PKCE linking against the deployed endpoint, and redacts codes/tokens from output.
 - Any future MCP write capability needs its own explicit scope, semantic validator, and regression coverage. The current sync tool does not authorize operational CRUD.
 
+## Shared Record Screens (2026-12-26)
+
+Home, Calendar, Memos, Finances, Health and Projects share one set of parts. Use them before writing new ones.
+
+- `src/components/Sheet.jsx` is the only sheet: bottom sheet on a phone, centred dialog on a computer, drag to close. `RecordSheets.jsx` is mounted once in the shell and holds the expense, memo, event, budget, habits and search sheets. Any screen opens one with `openSheet(kind, …)` from `src/utils/recordSheet.js`.
+- `src/components/Records.jsx` has the list row, round check, stepper, field, skeleton and failure line. Styles are in `src/styles/records.css`.
+- `src/utils/format.js` is the only place that formats money, days, times and durations.
+- Deleting never asks first. The row goes at once and Undo stays for 6 seconds (`src/utils/undoQueue.js`); a failed deletion brings the row back.
+- An expense, memo or event saved without a connection waits on the device, per account, in `src/utils/recordOutbox.js` and is sent when the connection returns. A row the server rejects is kept and marked, never dropped. Repeating-event changes and series deletions need a connection.
+- `src/utils/snapshot.js` keeps the last rows on the device so screens open filled; the server's rows then replace them. Signing out removes it.
+- `personal_settings` (one row per person) holds the monthly budget and the chosen habits. Without migration `20261226200000` the app still works, but does not offer the budget or repeats.
+- Header search (Ctrl/Cmd+K) finds records and turns one line into an expense, memo or event (`src/utils/quickAdd.js`). It is plain parsing: no Brain call and no AI cost.
+- `/recap` ("Your week") adds up existing records in `src/utils/recap.js`. It stores nothing.
+
 ## Calendar Module Current Status
 
 `src/tabs/CalendarTab.jsx` is Supabase-backed and mobile-first.
@@ -646,31 +660,25 @@ Current `calendar_events` fields:
 
 Current behavior:
 
+- A week strip with a dot on days that have events, and the chosen day's events under it. The month name opens a date picker. The weeks on either side are loaded too.
+- Tapping an event opens its sheet: details, status, Edit and Delete. New events use the same sheet.
+- An event can repeat daily, on weekdays, weekly, every two weeks, monthly or yearly, with an optional last date. A series (`calendar_series`) writes ordinary `calendar_events` rows ahead, so the Companion, WhatsApp and reminders see them like any other event. A deleted date is never written again. Editing or deleting asks: only this one, or this and the following ones.
 - Loads the current authenticated user's calendar events through RLS.
 - Defaults the selected date to today and visually prioritizes the selected-day agenda.
-- Uses a compact selected-day control card with date picker, Today shortcut, event count, and Plus button.
-- Uses weekly range loading internally around the selected date, but the week board is not the primary UI.
-- Creates and edits events through a modal instead of an always-visible side form.
-- Calendar create/edit uses a full-screen editor on mobile to avoid iPhone Safari bottom-sheet input hitbox issues, while desktop/tablet keeps a centered dialog.
-- The create/edit surface uses an iOS-safe scroll lock without body fixed-position offsets, keeps mobile sizing CSS-driven with `100dvh` to reduce keyboard close gaps, keeps the X close button visible, prevents horizontal overflow, and stacks paired fields on narrow screens.
 - Creates, edits, and deletes events.
-- Shows all events for the selected date as readable agenda cards.
-- Agenda event cards support quick status changes for planned, done, skipped, and cancelled without opening the editor.
 - Sorts timed events by start time, with untimed events after timed events.
 - UI-created event categories are limited to Work, Study, School, Health, Workout, Errands, Personal, Social, Entertainment, and Sleep.
 - Calendar categories remain text in Supabase for compatibility with older and externally created events.
 - AI-created calendar events prefer the same category list and normalize common aliases such as gym, boxing, dentist, errands, family, friends, and journaling when possible.
 - AI and Action API calendar creates normalize common AM/PM strings and messy Gemini time fields into canonical stored `HH:MM`, while the Calendar UI still uses native time inputs.
 - Explicit AI multi-event schedules such as comma-separated study/lunch/errand blocks bypass the general planner, create separate calendar events, and support chained ambiguous ranges like `12:45-2:15, 2:15-2:30, 3:45-5:30pm`.
-- AI finite recurrence commands do not create true recurring database events. They expand into multiple normal `calendar_events` rows.
+- AI recurrence commands still write separate events, not a series.
 - Supported recurrence wording includes daily, weekdays, weekends, weekly days, every other day, every N days, next week, next month, named months, next N weeks/months, and explicit start date plus duration.
 - Recurrence expansion creates at most 60 events per request and asks for clarification when the date range, title, or time is missing.
-- Category badges use consistent subtle color styling. Older unknown category strings remain display-compatible with neutral styling.
 - Uses persisted calendar events only; mock planning data and AI triage were removed from the Calendar tab.
 - Ignores stale week-range responses during fast week switching and clears calendar state on auth changes.
 - Shows a specific setup error if the `calendar_events` migration has not been applied.
 - Status is limited to `planned`, `done`, `skipped`, and `cancelled`.
-- Does not store true recurring events; finite AI recurrence commands are expanded into normal individual events.
 - Does not implement Google Calendar sync yet.
 - Does not implement AI triage yet.
 
@@ -688,6 +696,8 @@ Current `memos` fields:
 
 Current behavior:
 
+- One list, "To remember", ordered by date: late memos in amber, undated ones last. Completed and dismissed memos are folded below, latest 30.
+- The round check completes a memo in place; tapping it again within the delay takes it back. The sheet has the details, quick dates and Dismiss.
 - Memos are time/date-based reminders, tasks, and memory items. They are not a tags/categories notes system.
 - Calendar remains for scheduled events and time blocks; Memos are not forced into `calendar_events`.
 - Loads the current authenticated user's memos through RLS.
@@ -695,19 +705,7 @@ Current behavior:
 - Supports optional date, optional time, and optional notes.
 - Timed and overdue open memos can be delivered through Proactive WhatsApp v1A when the local bridge polls the outbox endpoints.
 - WhatsApp replies to proactive memo reminders can mark a memo `done`, dismiss it, or snooze by updating `memo_date`/`memo_time` through the backend after explicit user reply.
-- The Memos UI is a Reminder Timeline, not a stack of CRUD panels.
-- The Memos mobile UI uses a compact header and slim stats strip so the timeline or empty state appears high on the page.
-- The main page focuses on a unified visual timeline for open dated memos, with overdue, today, tomorrow, and future date headers inside one board.
-- A Plus button opens the create editor; editing opens the same editor prefilled.
-- Mobile create/edit uses a full-screen editor with explicit labels, one scroll path, safe-area padding, and a visible X close button.
-- Desktop create/edit uses the same editor as a centered dialog.
-- The editor supports quick date buttons for Today, Tomorrow, and Clear Date, plus quick time helpers for +1h, Tonight, and Clear Time.
-- No-date memos appear as compact Floating Memos instead of a full equal-weight panel.
-- Done and dismissed memos are secondary in a collapsed Completed / Dismissed section.
-- Empty secondary panels are hidden. When there are no memos at all, the tab shows one unified `Memory queue clear` empty state.
-- Open overdue memos receive a subtle warning treatment and timed reminders use stronger timeline dots.
 - Memo statuses are `open`, `done`, and `dismissed`; done and dismissed memos can be reopened.
-- Home surfaces due/next memos in Today Overview and a compact Memos panel.
 - AI supports `create_memo` for reminder/task/memory prompts such as "remind me", "remember to", and "i gotta".
 - AI memo creation resolves relative due times such as "in an hour" using Europe/Rome local time.
 - AI-created memos are logged in AI Action History with `memos` record references.
@@ -751,6 +749,7 @@ Current `project_money_entries` fields:
 
 Current behavior:
 
+- The list shows each project with its progress and when it was last worked on. A project opens on its own page: session first, then progress, sessions, money and Watch.
 - Projects are execution trackers for serious work, not only timers.
 - Supported project statuses are `active`, `paused`, `completed`, and `archived`.
 - Supported goal types are `hours`, `units`, `tasks`, `content`, and `custom`.
@@ -761,10 +760,7 @@ Current behavior:
 - Ending a session stores `duration_minutes`, `proof_of_work`, and optional `progress_delta`.
 - For non-hour projects, positive `progress_delta` increments `current_value` when the session ends.
 - The UI prefers one active project session globally in v1 and prevents starting another while one is open.
-- New/edit project uses a modal/sheet with mobile full-screen behavior and desktop centered dialog behavior.
 - New/edit project does not ask for a static total cost.
-- Project overview cards are simplified around project name, status, goal type, progress, percentage, and sessions count. They do not show Total Hours, This Week, or Cost metric boxes.
-- Project detail shows progress, remaining target, total hours, this-week hours, total sessions, active/resume session, manual non-hour progress, recent sessions, and a dedicated Project Balance widget.
 - Project money is managed through project-level `project_money_entries`, not sessions.
 - Project Balance is calculated as total revenue minus total expenses.
 - Balance entries can be expenses or revenue, with amount, description, and entry date.
@@ -794,11 +790,11 @@ Current behavior:
 
 `src/tabs/HomeTab.jsx` renders Command from persisted records, using `useLocalDay` for Europe/Rome midnight/resume behavior.
 
-- Active Training and project sessions expose direct resume links.
-- Today contains up to five non-cancelled calendar events; Open loops contains up to four open dated memos due today or overdue. Future memos stay in Memos. Tomorrow previews up to two events.
-- Recorded today contains persisted sleep, logged Shower/Creatine/Skin habits, and counts of completed workouts/project blocks. Home does not show Coffee/ADC counters, set/volume analytics, expense totals or AI action history.
-- Empty sections collapse. A quiet/loading/unavailable sentence distinguishes no dated commitments from failed or pending data loading; it is not an empty metric card.
-- Calendar/Memo editing stays in its workspace. [QA_HOME.md](docs/QA_HOME.md) and `tests/ui/command.spec.js` describe current behavior.
+- A live workout or project session comes first and opens directly.
+- Today shows up to five events that are not cancelled, and To remember up to five open memos due today or late, each with "Show all". Tomorrow shows up to three events. Tapping a row opens that record's sheet on Home; memos can be completed there.
+- Next workout suggests the template that has waited longest (`src/utils/nextWorkout.js`). It is hidden during a workout and never nags.
+- Recorded today lists sleep, habits, workouts by name and minutes per project. This week opens the recap. Home shows no Coffee/ADC counters, volume, expense totals or AI action history.
+- Empty sections disappear. A quiet/loading/unavailable sentence distinguishes no dated commitments from failed or pending data. [QA_HOME.md](docs/QA_HOME.md) and `tests/ui/command.spec.js` describe current behavior.
 
 ## Finances Module Current Status
 
@@ -814,13 +810,13 @@ Current `expenses` fields:
 
 Current behavior:
 
+- One month at a time: the total, the difference from the same day of the month before (or the whole month before, for a past month), the expenses, then categories when there is more than one.
+- An optional monthly budget shows what is left. It never blocks an expense.
+- The vendor field suggests places already used and fills in their usual category.
 - Loads the current authenticated user's expenses through RLS.
 - Creates, edits, and deletes expenses.
 - Server-created expense categories from AI and the Action API use canonical display casing when possible.
 - Amount input accepts comma decimals such as `12,50`.
-- Has a month selector that defaults to the current month.
-- Queries Supabase for the selected month range for monthly spend and category summaries.
-- Keeps recent persisted expense history separate from selected-month summaries.
 - Does not use mock finance ledger data inside the Finances tab.
 - No bank balance is persisted yet; the current finance slice is an expense tracker only.
 
@@ -847,6 +843,9 @@ Current `health_logs` fields:
 
 Current behavior:
 
+- Habits first: a tap adds one with its time, minus takes the last one off. Then sleep with the last seven nights, notes, and recent days in one list.
+- The habits are the person's own: add, rename, reorder or remove them under Edit. Shower, Creatine and Skin are the starting three. Removing a habit keeps what was logged. Counts stay in the `hygiene` JSON, keyed by habit ID. The Companion can log only the original three.
+- Nothing can be changed until the day's log has loaded, so a quick tap cannot overwrite it.
 - Loads the current authenticated user's health logs through RLS.
 - Shows today's log first when it exists.
 - Saves today's log by updating the existing row when `logged_on` already exists.
@@ -859,16 +858,12 @@ Current behavior:
 - Wake Time and Sleep Start save on blur or Enter once valid. Notes save on blur, while Coffee, ADC, and habit controls save immediately.
 - Autosave uses serialized, field-level patches tied to the selected date so quick changes and date switching do not overwrite unrelated or newer values.
 - The Health header shows compact Saving, Saved, Unsaved changes, or Failed to save feedback.
-- Shows compact 7-day history from persisted rows only.
-- Shows measurable summaries for calculated sleep, coffee, ADC, and standalone daily habit stats.
 - `sleep_hours` is display-only in Health and is calculated from the previous calendar day's `sleep_start` plus the current day's `wake_time`.
-- Wake Time appears before Sleep Start. Sleep Start is labeled as affecting the following morning, while calculated Sleep Hours explains its previous-day sleep-start relationship.
 - Calculated sleep is rounded to the nearest 0.5 hour. Missing or nonsensical durations remain unavailable instead of being stored.
 - `sleep_quality`, `mood`, `social_time_minutes`, and `main_time_waster` remain in the database for backward compatibility but are not displayed in the Health check-in, 7-day summary, or 7-day history.
 - `energy` remains in the database for backward compatibility but is hidden from Health and Home.
 - Coffee, ADC, and numeric habit counts must be non-negative numbers.
 - Visible Health no longer includes a Water counter. The `water` column remains in the schema and Action API for backward compatibility, but visible UI and AI summaries do not emphasize it.
-- Daily habit trackers are Shower, Creatine, and Skin.
 - Each visible habit stores a count plus canonical `HH:MM` timestamps in the existing `hygiene` JSON field.
 - Health increments append the current Europe/Rome time; decrements remove the latest timestamp when present.
 - Legacy numeric/boolean/array hygiene values normalize safely. Brush, Journal, Floss, Stretch, and unknown keys remain untouched but are not visible or updated.
@@ -891,6 +886,7 @@ Current behavior:
 - Per-exercise drafts, active session and workspace selection survive navigation/reload under account scope. Last time uses canonical identity, not text-only matching. Warmups use W and are excluded from working-set progression/volume.
 - Active controls retain the rest settings/countdown in the header, selected exercise sets and End Workout. Legacy WhatsApp Start/Pause/Reset controls, PR/volume summary clutter and active-session date fields remain absent.
 - The rest coordinator and hook own async lifecycle/concurrency; construction/disposal do not cancel persisted timers. Notification opt-out is independent of automatic countdown. See [rest coordination evidence](docs/qa/workout-rest-coordination.md).
+- The ending shows new bests with the previous one, how many exercises beat last time, changes of place in Rankings, and a shareable image made on the device (`workoutHighlights.js`, `workoutImage.js`). Weights are always the ones lifted, never an estimate. The screen stays awake while Live is open with a workout running.
 - Completion acknowledges the saved workout, summary and appearance, provides Back to training and explicit Save as template, and persists dismissal. It does not award the proposed Rankings rewards.
 - History filters All/Week/Template through bounded server pages. Editing a historical session does not reopen it or replace the active Live session. Header drafts and independently saved set edits are separate; dirty inline edits need Save/Cancel. Owner editing/deletion uses shared confirmations.
 - Manage is the template library/editor, with ordered exercises, appearance and validation. It is not a collapsed legacy Session Control panel.

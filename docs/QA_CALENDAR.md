@@ -1,5 +1,11 @@
 # LifeOS Calendar QA
 
+## Current screen (2026-12-26)
+
+Week strip, then the chosen day. Events open in a sheet and can repeat as a series of ordinary rows. Tests: `tests/ui/calendar.spec.js` and `npm run test:records`. Shared behaviour (sheets, Undo, offline, search) is in
+[PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md) and the [full app checklist](QA_FULL_APP.md). This section replaces the
+layout descriptions below; their data rules still apply.
+
 Run this after signing in through the global auth gate. The 2026-10-01 UI
 reconstruction requires no schema rerun.
 

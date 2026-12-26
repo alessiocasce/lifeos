@@ -1,5 +1,11 @@
 # Memos Workspace QA
 
+## Current screen (2026-12-26)
+
+One list by date with a round check; completed memos are folded below. Tests: `tests/ui/memos.spec.js`. Shared behaviour (sheets, Undo, offline, search) is in
+[PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md) and the [full app checklist](QA_FULL_APP.md). This section replaces the
+layout descriptions below; their data rules still apply.
+
 ## Reconstruction (2026-10-01)
 
 Memos is a dated queue, not a metrics dashboard. Each reminder appears once.

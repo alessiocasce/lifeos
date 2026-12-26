@@ -1,5 +1,10 @@
 # LifeOS Deployment QA
 
+Record screens release (2026-12-26): apply `20261226200000_personal_settings_and_repeating_events.sql` before the
+frontend. It is additive, so the old frontend keeps working with it. The new frontend without it hides the budget and
+cannot save repeats or habits. After deployment, create a weekly event, delete one date with "only this one", reopen
+Calendar and confirm that date stays empty. No `schema.sql` rerun.
+
 Current accumulated UI release evidence: [2026-11-19 checks](qa/ui-release-2026-11-19.md).
 
 Dock correction after `aa9cb18`: confirm production CSS anchors `.shell-docks`

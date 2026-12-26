@@ -104,7 +104,7 @@ End Training and explicitly pull again to apply. Physical QA remains outstanding
 7. Create one expense dated today.
 8. Open Calendar.
 9. Create one event dated today.
-10. Confirm the event is created from the modal and appears in the selected-day agenda.
+10. Confirm the event is created from its sheet and appears in the chosen day.
 11. Open Memos.
 12. Create one memo dated today.
 13. Mark it done, reopen it, dismiss it, edit it, and delete it.
@@ -116,24 +116,13 @@ End Training and explicitly pull again to apply. Physical QA remains outstanding
 
 ## Home Integration
 
-1. Open Home.
-2. Confirm the initial viewport has a clear signal-first hierarchy and only meaningful logged lanes.
-3. Confirm Home does not show giant empty `No events planned today`, `No workout today`, `No memos due`, or `No project work logged today` panels.
-4. Confirm Home does not show zero-value widgets such as `0`, `0m`, `0 sets`, `0 volume`, or `today 0m project work`.
-5. Confirm the opening sentence follows active Training, active project session, next event or due memo; a quiet day has no metric strip.
-6. Confirm Active work appears only for a live workout/project session and opens the corresponding workspace.
-7. Confirm Today appears only when today's non-cancelled calendar events exist, with a link to all if more than five.
-8. Confirm Open loops shows dated open overdue/today memos, not done/dismissed or undated notes.
-9. Confirm Recorded today shows only logged sleep/habits or completed workout/project sessions. A recorded zero sleep is real data, not missing data.
-10. Confirm Training remains available through the resume affordance without adding a volume dashboard to Command.
-11. Confirm completed project blocks refer to recorded sessions, not invented progress.
-12. Confirm an active project without a live session/completed block does not produce a missing-work nag.
-13. Confirm Home does not show Money, Finance, Spend, expense totals, or category/vendor summaries.
-14. Confirm Home does not show AI Recent Writes, Recent AI Activity, or Recent Actions.
-15. Confirm top-right shell metric boxes and bottom-left mini stat boxes do not clutter Home.
-16. Confirm mobile Home is readable and has no horizontal overflow.
-17. Confirm no fake dashboard values are shown as real data.
-18. Confirm Coming tomorrow is bounded to two non-cancelled events and links to Calendar.
+1. Open Home. A live workout or project session comes first and opens directly.
+2. Today shows up to five events that are not cancelled; To remember shows up to five open memos due today or late; Tomorrow up to three events. More rows sit behind "Show all".
+3. Tap an event and a memo: each opens its sheet without leaving Home. Complete a memo with the round check and take it back.
+4. Next workout names the template that has waited longest and is hidden during a workout.
+5. Recorded today lists only what exists: sleep, habits, workouts by name, minutes per project. This week opens "Your week".
+6. Confirm empty sections disappear, and no zero values, money totals, volume, AI writes or missing-work nags appear.
+7. Confirm there is no horizontal overflow at 390px.
 
 ## Refresh Persistence
 
@@ -228,7 +217,7 @@ Run the focused checklists after the full flow:
 
 1. Open Calendar.
 2. Confirm Calendar uses persisted events only and no fake planning data is shown as real.
-3. Confirm Calendar opens to the selected-day agenda, not a week board or always-open side form.
+3. Confirm Calendar opens on today, with the week strip above the day's events.
 4. Open Workout.
 5. Confirm the real Workout tab does not show the old mock workout archive.
 6. Confirm Home, Health, Finances, Calendar, Workout, and Assistant do not show fake data as real persisted data.
@@ -382,34 +371,29 @@ Before live QA, run `npm run test:brain` and confirm the outbox state machine, p
 
 ## Calendar Polish
 
-1. Create a Calendar event from the selected-day agenda.
-2. Mark it done, skipped, cancelled, and planned from the event card quick actions.
-3. Confirm the cancelled status button does not delete the event.
-4. Confirm permanent delete still uses the Trash icon and confirmation prompt.
-5. Confirm long event titles, notes, locations, and unknown categories stay inside the viewport.
+1. Create an event with New, change its status from its sheet, edit it, delete it and use Undo.
+2. Create a weekly event. Delete one date with "only this one", reload, and confirm that date does not return. Edit "this and the following ones" and confirm earlier dates are unchanged.
+3. Move across weeks and confirm events do not flash away.
+4. Confirm long titles, notes, locations and unknown categories stay inside the screen.
 
 ## Memos
 
-1. Open Memos on desktop and mobile.
-2. Confirm the page opens as a Reminder Timeline, not an always-visible create form.
-3. Confirm the mobile header and metrics are compact, with the timeline or empty state visible high on the page.
-4. With no memos, confirm the tab shows one clean `Memory queue clear` empty state and no empty Floating Memos or Completed / Dismissed panels.
-5. Confirm the Plus button opens the create editor and the X button closes it.
-6. Confirm the create editor supports title, optional date, optional time, optional notes, Today/Tomorrow/Clear Date, +1h, Tonight, Clear Time, and Create.
-7. Confirm the editor is full-screen and tap-stable on mobile, centered on desktop, and has no horizontal overflow.
-8. Create a timed memo for today and confirm it appears in the unified timeline under Today with a time chip and timeline dot.
-9. Create an overdue memo and confirm it appears before Today with subtle warning styling.
-10. Create a date-only memo for tomorrow and confirm it appears under Tomorrow.
-11. Create a future memo and confirm it appears under its date header in the same timeline board.
-12. Create a no-date memo and confirm Floating Memos appears; delete/redate it and confirm Floating Memos hides when empty.
-13. Edit a memo and confirm the same editor opens prefilled and changes persist after refresh.
-14. Mark a memo done, dismiss another memo, and reopen each one.
-15. Confirm Completed / Dismissed appears only when it has items, stays secondary/collapsed, and can reopen memos.
-16. Delete a memo and confirm it disappears.
-17. Confirm no tags/categories appear in the Memos UI.
-18. Confirm the Memos tab appears in desktop sidebar and mobile bottom nav without horizontal overflow.
-19. Confirm keyboard open/close does not break taps in the memo editor on iPhone/PWA.
-20. Verify the required feature migration is already applied before live QA; never rerun the baseline schema for this test.
+1. Confirm one list ordered by date, late memos in amber, undated ones last, completed ones folded below.
+2. Create memos with date and time, date only, and neither. Edit, dismiss, reopen and delete one, then use Undo.
+3. Complete a memo with the round check, take it back, complete it again and reload.
+4. Confirm the sheet closes by dragging down, by X and by Escape. With unsaved text, dragging down or tapping outside must ask first.
+5. On iPhone, confirm the keyboard does not cover the save button.
+
+## Records, Search And Offline
+
+1. Finances: change month, set a budget, type a place used before and confirm its category is filled in. Compare the total with the month before.
+2. Health: add, rename, reorder and remove a habit. Confirm removed habits keep their history.
+3. Open search from the header or with Ctrl/Cmd+K. Add `12 euro bar`, `tomorrow 18:30 dentist` and a plain sentence; check what each would create before saving.
+4. Turn the connection off, add an expense, a memo and an event, close and reopen the app, turn it on again. Each must arrive once.
+5. Delete a record and close the app at once: it must be gone after reopening.
+6. Open "Your week" from Home, move to the week before and confirm the numbers match the records.
+7. Long-press the installed app icon and use each shortcut.
+8. Finish a workout: check new bests against the real sets, the Rankings change, and the shared image.
 
 ## Projects / Ops
 
