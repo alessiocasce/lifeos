@@ -5,7 +5,7 @@ import { useLocalDay } from '../hooks/useLocalDay';
 import { t } from '../i18n';
 import { addDays, localTime } from '../utils/date';
 import { findVendor, knownVendors, parseAmount, suggestVendors } from '../utils/expenses';
-import { formatFullDay, formatTimeRange, shortTime } from '../utils/format';
+import { amountHint, formatFullDay, formatTimeRange, shortTime } from '../utils/format';
 import { categoryLabel, EVENT_CATEGORIES, EVENT_STATUSES, EXPENSE_CATEGORIES, REPEATS, statusLabel } from '../utils/recordLabels';
 import { closeSheet, currentSheet, subscribeSheet } from '../utils/recordSheet';
 import { showToast } from '../utils/toast';
@@ -91,7 +91,7 @@ function ExpenseSheet({ row, draft, onClose }) {
   return <Sheet title={row ? t('Edit expense') : t('New expense')} onClose={onClose} busy={busy} dirty={dirty} initialFocus={row || draft?.amount ? undefined : amount}>{({ close, done }) =>
     <form className="sheet-form" noValidate aria-label={row ? t('Edit expense') : t('New expense')} onSubmit={submit(done)}>
       <fieldset disabled={busy}>
-        <Field label={t('Amount')} className="is-amount"><input ref={amount} inputMode="decimal" autoComplete="off" placeholder="0,00" value={form.amount} onChange={event => set('amount', event.target.value)} /></Field>
+        <Field label={t('Amount')} className="is-amount"><input ref={amount} inputMode="decimal" autoComplete="off" placeholder={amountHint()} value={form.amount} onChange={event => set('amount', event.target.value)} /></Field>
         <Field label={t('Where or what')}><input autoComplete="off" maxLength={200} value={form.vendor} onChange={event => setVendor(event.target.value)} /></Field>
         {suggestions.length ? <div className="form-suggestions" role="group" aria-label={t('Used before')}>{suggestions.map(entry => <button key={entry.key} type="button"
           onClick={() => { setPicked(entry.vendor); set({ vendor: entry.vendor, category: entry.category }); }}><span>{entry.vendor}</span><small>{categoryLabel(entry.category)}</small></button>)}</div> : null}
@@ -220,7 +220,7 @@ function BudgetSheet({ onClose }) {
     await savePersonal({ monthly_budget: amount });
   });
   return <Sheet title={t('Monthly budget')} onClose={onClose} busy={busy} dirty={dirty} initialFocus={input}>{({ done }) => <form className="sheet-form" noValidate aria-label={t('Monthly budget')} onSubmit={submit(done)}>
-    <Field label={t('Amount')} className="is-amount" hint={t('Finances shows how much is left this month. It never blocks an expense.')}><input ref={input} inputMode="decimal" autoComplete="off" placeholder="0,00" disabled={busy} value={form.amount} onChange={event => set('amount', event.target.value)} /></Field>
+    <Field label={t('Amount')} className="is-amount" hint={t('Finances shows how much is left this month. It never blocks an expense.')}><input ref={input} inputMode="decimal" autoComplete="off" placeholder={amountHint()} disabled={busy} value={form.amount} onChange={event => set('amount', event.target.value)} /></Field>
     {error ? <p role="alert" className="sheet-error">{t(error)}</p> : null}
     <div className="sheet-actions"><SaveButton busy={busy} busyLabel={t('Saving...')}>{t('Save budget')}</SaveButton>
       {current ? <button type="button" className="quiet-button is-danger" disabled={busy} onClick={() => run(() => savePersonal({ monthly_budget: null }), done)}>{t('Remove budget')}</button> : null}</div>

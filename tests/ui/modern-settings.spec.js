@@ -298,7 +298,8 @@ test('larger text and accessibility preferences retain readable controls in both
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate(() => document.documentElement.style.fontSize = '200%');
       await page.emulateMedia({ reducedMotion: 'reduce', contrast: 'more' });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      // Settled layout: the frame right after a jump in width may still be wide.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(await page.locator('.settings-section h2').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBe(34);
       await page.getByRole('button', { name: language === 'it' ? 'Modifica nome utente' : 'Edit username', exact: true }).click();
       await page.getByRole('textbox', { name: language === 'it' ? 'Nome utente' : 'Username', exact: true }).fill('abcdefghijklmnopqrstuvwx');

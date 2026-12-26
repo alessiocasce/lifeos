@@ -29,6 +29,6 @@ export function MemosTab() {
     {memosError ? <Failed message={t(memosError)} onRetry={reloadMemos} /> : null}
     {loading ? <SkeletonRows /> : open.length ? <div className="record-list">{open.map(row)}</div>
       : memosError ? null : <p className="record-quiet">{t('No memos.')}</p>}
-    {closed.length ? <details className="record-more"><summary>{t('Completed')}<ChevronDown size={18} /></summary><div className="record-list">{closed.map(row)}</div></details> : null}
+    {closed.length ? <details className="record-more"><summary>{t('Completed memos')}<ChevronDown size={18} /></summary><div className="record-list">{closed.map(row)}</div></details> : null}
   </div>;
 }

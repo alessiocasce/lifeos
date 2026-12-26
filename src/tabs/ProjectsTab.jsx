@@ -7,7 +7,7 @@ import { useLifeOS } from '../context/LifeOSContext';
 import { useDestructiveConfirmation } from '../hooks/useDestructiveConfirmation';
 import { getLocale, t } from '../i18n';
 import { localDate } from '../utils/date';
-import { formatDay, formatDuration, formatMoney, formatNumber } from '../utils/format';
+import { amountHint, formatDay, formatDuration, formatMoney, formatNumber } from '../utils/format';
 import { statusLabel } from '../utils/recordLabels';
 
 const goalNames = { hours: 'Hours', units: 'Units', tasks: 'Tasks', content: 'Posts', custom: 'Something else' };
@@ -453,7 +453,7 @@ function MoneySheet({ editing, error, form, onChange, onClose, onSubmit, onDelet
   const amount = useRef(null), dirty = useDirty(form), revenue = form.type === 'revenue';
   return <Sheet title={revenue ? t('Project Revenue') : t('Project Expense')} onClose={onClose} busy={busy} dirty={dirty} initialFocus={editing ? undefined : amount}><form className="sheet-form" noValidate onSubmit={onSubmit}><fieldset disabled={busy}>
     <Segments label={t('Type')} value={form.type} options={[['expense', t('Expense')], ['revenue', t('Revenue')]]} onChange={(value) => onChange('type', value)} />
-    <Field label={t('Amount')} className="is-amount"><input ref={amount} inputMode="decimal" autoComplete="off" placeholder="0,00" value={form.amount} onChange={(event) => onChange('amount', event.target.value)} /></Field>
+    <Field label={t('Amount')} className="is-amount"><input ref={amount} inputMode="decimal" autoComplete="off" placeholder={amountHint()} value={form.amount} onChange={(event) => onChange('amount', event.target.value)} /></Field>
     <Field label={t('Description')}><input autoComplete="off" maxLength={200} value={form.description} onChange={(event) => onChange('description', event.target.value)} /></Field>
     <Field label={t('Date')}><input type="date" value={form.entry_date} onChange={(event) => onChange('entry_date', event.target.value)} /></Field></fieldset>
     {error ? <p role="alert" className="sheet-error">{t(error)}</p> : null}

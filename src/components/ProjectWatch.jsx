@@ -1,4 +1,4 @@
-import { getLocale, formatDate } from '../i18n';
+import { getLocale } from '../i18n';
 import { t } from '../i18n';
 import { Eye, Loader2, Pause, Play, RefreshCw, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

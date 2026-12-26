@@ -53,3 +53,13 @@ for (const [width, height] of [[375, 812], [390, 844], [393, 852], [430, 932], [
     });
   }
 }
+
+test('record screens fit a phone at 200% text', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 844 });
+  for (const path of ['/', '/recap', '/calendar', '/memos', '/finances', '/health', '/projects']) {
+    await page.goto(path);
+    await expect(page.locator('.record-page')).toBeVisible();
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= 360), { message: path }).toBe(true);
+  }
+});

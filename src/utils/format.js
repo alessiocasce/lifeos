@@ -9,6 +9,9 @@ export function formatMoney(value, { cents = true, sign = false } = {}) {
   return new Intl.NumberFormat(getLocale(), { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: 'always', signDisplay: sign ? 'exceptZero' : 'auto' }).format(amount);
 }
 
+// What an empty amount field shows.
+export const amountHint = () => (0).toLocaleString(getLocale(), { minimumFractionDigits: 2 });
+
 export function formatNumber(value, digits = 2) {
   return (Number(value) || 0).toLocaleString(getLocale(), { maximumFractionDigits: digits });
 }

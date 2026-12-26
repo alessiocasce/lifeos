@@ -1,4 +1,4 @@
-import { getLocale, formatDate } from '../i18n';
+import { getLocale } from '../i18n';
 import { t } from '../i18n';
 import {
   Archive,

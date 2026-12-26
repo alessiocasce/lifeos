@@ -752,6 +752,7 @@ export default {
   'To do': 'Da fare',
   'Active project': 'Attivo',
   'Completed project': 'Completato',
+  'Completed memos': 'Completati',
   'Every day': 'Ogni giorno',
   'Monday to Friday': 'Dal lunedì al venerdì',
   'Every week': 'Ogni settimana',
