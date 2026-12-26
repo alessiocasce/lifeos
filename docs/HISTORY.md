@@ -16,15 +16,15 @@ exercises and reactivates 3. Search puts an exact name first; "Other exercise" o
 Rules and status: `docs/EXERCISE_CATALOG_REVISION.md`.
 Migration `20261224200000_exercise_typed_names.sql` was applied to production on 2026-12-24.
 
-## Community Rankings (2026-12-24, local, not deployed)
+## Community Rankings (built 2026-12-24, released 2026-12-26)
 
 `/rankings` ranks every member against the whole community in one table: strength (total and per bodyweight, any
 muscle), consistency and improvement, plus a board for every exercise and the records. Nobody joins; results come
 from shared workouts, and Settings now says so. A first version built around one-against-one comparisons was
 removed the same day at the owner's request. Places are calculated in the browser by `src/utils/rankings.js`;
 nothing is stored. Formulas: `docs/specs/community-rankings.md`.
-**Migration required before deploying the frontend:**
-`20261224180000_community_rankings.sql` (additive: one table, one read function).
+Migration `20261224180000_community_rankings.sql` (additive: one table, one read function) was applied to
+production on 2026-12-26, before the frontend.
 
 ## Members' Progress in Community (2026-12-24)
 
