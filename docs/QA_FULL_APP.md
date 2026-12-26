@@ -550,7 +550,7 @@ production Supabase emails/authentication, password managers or physical iOS.
 Local implementation evidence: [Settings verification](qa/settings-apple-design.md). Run `npx playwright test tests/ui/modern-settings.spec.js tests/ui/profile-photo.spec.js`.
 
 - Fail settings reads: profile/language/switch values must remain unavailable until Retry succeeds; recovery must not write preferences. Switch accounts during Retry and verify isolation.
-- Read privacy implications without opening help. Enable notes, turn workout sharing off/on, and confirm retained consent and the hidden-notes explanation. Rankings enrollment remains separate.
+- Read privacy implications without opening help. Enable notes, turn workout sharing off/on, and confirm retained consent and the hidden-notes explanation. Sharing also gives a place in Rankings, and the text says so.
 - Edit username with a keyboard: input gains focus; format and uniqueness failures retain the draft; successful save/cancel returns focus. Save a photo independently, cancel username changes, and confirm the saved photo remains.
 - Delay/fail each write: local pending/error/confirmation feedback, rollback, repeated-submit exclusion and photo crop retry must remain correct.
 - Check Italian/English at 360, 390, 430, 768, 1024 and 1440px; enlarge text to 200%, test browser zoom, dialog scrolling, press cancellation, reduced motion/transparency and increased contrast. Ensure controls scroll clear of the active-workout dock.
@@ -586,3 +586,8 @@ See [current bottom-bar verification](qa/apple-bottom-bar.md). On mobile, verify
 - [ ] Back from Workouts or Progress leaves the profile in one step.
 - [ ] With Workout Sharing off, another account sees neither workouts nor progress.
 - [ ] Automated: `tests/ui/community-progress.spec.js`.
+
+## Community Rankings
+
+Follow [QA_RANKINGS.md](QA_RANKINGS.md) after any change to Community, workout sharing, the exercise catalog or
+`src/utils/trainingProgress.js`, which Improvement reuses.

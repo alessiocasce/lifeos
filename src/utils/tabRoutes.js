@@ -1,5 +1,6 @@
 const canonicalPaths = {
   community: '/community',
+  rankings: '/rankings',
   settings: '/settings',
   home: '/',
   calendar: '/calendar',
@@ -14,6 +15,7 @@ const validTabIds = new Set(Object.keys(canonicalPaths));
 
 const pathAliases = {
   '/community': 'community',
+  '/rankings': 'rankings',
   '/settings': 'settings',
   '/': 'home',
   '/home': 'home',

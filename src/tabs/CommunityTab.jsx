@@ -54,6 +54,7 @@ function backLabel(origins) {
   if (route(hash).progress) return 'Back to Progress';
   if (hash.startsWith('#member=')) return 'Back to profile';
   if (hash === '#members') return 'Back to Members';
+  if (hash === '#rankings') return 'Back to Rankings';
   return 'Back to Feed';
 }
 
@@ -188,7 +189,7 @@ function Segments({ label: name, name: prefix, options, selected, onSelect }) {
 }
 
 // Visible text is the previous page's title, as in a navigation bar.
-const backTitles = { 'Back to Feed': 'Feed', 'Back to Members': 'Members', 'Back to profile': 'Profile', 'Back to Progress': 'Progress', 'Back to workout': 'Workout' };
+const backTitles = { 'Back to Feed': 'Feed', 'Back to Members': 'Members', 'Back to profile': 'Profile', 'Back to Progress': 'Progress', 'Back to workout': 'Workout', 'Back to Rankings': 'Rankings' };
 
 function BackBar({ label, onBack }) {
   return <div className="community-backbar">

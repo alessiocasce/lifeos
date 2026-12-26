@@ -1,6 +1,6 @@
 import { getLocale } from '../i18n';
 import { t } from '../i18n';
-import { Bell, CalendarDays, ChevronRight, Command, Dumbbell, HeartPulse, Hexagon, Landmark, LogOut, MessageSquare, Settings, Target, Users, X } from 'lucide-react';
+import { Bell, CalendarDays, ChevronRight, Command, Dumbbell, HeartPulse, Hexagon, Landmark, ListOrdered, LogOut, MessageSquare, Settings, Target, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLifeOS } from '../context/LifeOSContext';
@@ -17,6 +17,7 @@ import '../styles/mobileViewport.css';
 
 const destinations = {
   community: { label: 'Community', icon: Users },
+  rankings: { label: 'Rankings', icon: ListOrdered },
   settings: { label: 'Settings', icon: Settings },
   home: { label: 'Command', icon: Command },
   workout: { label: 'Training', icon: Dumbbell },
@@ -27,9 +28,9 @@ const destinations = {
   memos: { label: 'Memos', icon: Bell },
   finances: { label: 'Finances', icon: Landmark },
 };
-const primary = ['home', 'workout', 'community', 'projects', 'assistant'];
+const primary = ['home', 'workout', 'community', 'rankings', 'projects', 'assistant'];
 const utilities = ['health', 'calendar', 'memos', 'finances', 'settings'];
-const moreDestinations = ['projects', ...utilities];
+const moreDestinations = ['rankings', 'projects', ...utilities];
 
 export function Shell({ children }) {
   const { activeTab, authUser, userSettings, setActiveTab, signOut, workoutSessions, workoutSessionsStatus, meaningfulUnsavedWork } = useLifeOS();

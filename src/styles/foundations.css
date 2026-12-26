@@ -1,6 +1,6 @@
 /* Shared touch, type and shape for Command and the record screens. Training, Community,
    Companion and Settings own these details in their own files and are left out on purpose. */
-.lifeos-shell:not([data-workspace='workout'], [data-workspace='community'], [data-workspace='assistant'], [data-workspace='settings']) .workspace-content {
+.lifeos-shell:not([data-workspace='workout'], [data-workspace='community'], [data-workspace='rankings'], [data-workspace='assistant'], [data-workspace='settings']) .workspace-content {
   /* Answer the press at once; let the release settle. */
   & button:not(:disabled) { transition: opacity 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out; }
   & button:not(:disabled):active { opacity: .6; transition-duration: 0ms; }

@@ -133,6 +133,7 @@
 /* Loading, empty and error states. */
 .community-state { display: grid; justify-items: center; gap: .75rem; padding: 3rem 1.5rem; text-align: center; }
 .community-state-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 999px; background: #ffffff0a; color: var(--c-muted); }
+.community:has(.rankings) { max-width: 960px; margin-inline: auto; }
 .community-state-title { max-width: 32ch; margin: 0; color: var(--c-muted); font-size: .9375rem; line-height: 1.5; }
 .community-pill-button, .community-load-more { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.125rem; border-radius: 999px; background: var(--c-accent-soft); color: var(--c-accent-ink) !important; font-size: .9375rem; font-weight: 600; transition: opacity .2s ease; }
 .community-pill-button:active, .community-load-more:active { opacity: .55; transition: none; }

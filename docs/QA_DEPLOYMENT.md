@@ -650,3 +650,12 @@ not exist before the first migration, so templates fail to load in the wrong ord
    sets left without `exercise_id` are names nobody has confirmed yet.
 4. Deploy the code. Search "deadlift" and "incline pistol pulley": the standard exercise must be first.
 5. Rollback: redeploy the previous code. Restore names from the backup only if a conversion was wrong.
+
+## Community Rankings release
+
+1. Apply `supabase/migrations/20261224180000_community_rankings.sql` **before** the frontend. It is additive: one
+   table, its policies and trigger, and two functions. Nothing existing changes. Without it, only the Rankings
+   page fails, with a Retry message.
+2. Signed in, open Rankings (`/rankings`): every member must be listed, with a place or a reason.
+3. With a second account, check that a member with sharing off is listed without results.
+4. Rollback: deploy the previous frontend. The table can stay; dropping it deletes the bodyweights.

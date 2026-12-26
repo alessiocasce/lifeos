@@ -1,5 +1,6 @@
 import { localDate } from '../../src/utils/date';
 import { exerciseIdentityKey, resolveExercise } from '../../src/utils/exerciseCatalog';
+import { rankingsPayload } from '../workout/rankingsPayload.js';
 
 // Opt-in preview data on the isolated QA origin, never the production API.
 if (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('history-preview') === '1'
@@ -433,7 +434,23 @@ function reconcileCommunityUser(id) {
   });
   storeShares([...retained,...projected]);
 }
+const rankingRows = () => JSON.parse(localStorage.getItem('qa-ranking-bodyweights') || '{}');
+const rankingWrite = async change => {
+  if (localStorage.getItem('qa-ranking-write-fail')) throw new Error('Unavailable');
+  const rows = rankingRows(); change(rows); localStorage.setItem('qa-ranking-bodyweights', JSON.stringify(rows));
+};
+const rankingRow = bodyweight => ({ bodyweight_kg: bodyweight, bodyweight_on: bodyweight ? localDate() : null });
 export const communityApi = {
+  async rankings(userId, { since, version }) {
+    reconcileCommunityUser(userId);
+    await new Promise(resolve => setTimeout(resolve, Number(localStorage.getItem('qa-community-delay') || 0)));
+    if (localStorage.getItem('qa-community-fail')) throw new Error('Unavailable');
+    const members = JSON.parse(localStorage.getItem('qa-community-members') || '[]'), own = fixtureSettings(userId).profile;
+    const profiles = [...members.filter(profile => profile.user_id !== userId), ...(own ? [{ ...own, user_id: userId }] : [])];
+    const payload = rankingsPayload({ shares: shares(), profiles, bodyweights: rankingRows(), viewer: userId, since, today: localDate() }), next = JSON.stringify(payload);
+    return next === version ? { version, unchanged: true } : { ...payload, version: next };
+  },
+  saveRankingBodyweight: (userId, bodyweight) => rankingWrite(rows => { if (bodyweight === null) delete rows[userId]; else rows[userId] = rankingRow(bodyweight); }),
   async feed(userId, { cursor, author } = {}) {
     reconcileCommunityUser(userId);
     const rows = shares().filter(s => !author || s.author_id === author).sort((a,b) => b.performed_on.localeCompare(a.performed_on) || b.id.localeCompare(a.id));

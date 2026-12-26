@@ -1,0 +1,92 @@
+/* Community Rankings. Blue is always you. Design: docs/specs/community-rankings.md */
+.rankings { --rank-you: #5b9df0; --rank-them: #c5ccd6; min-width: 0; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
+.rankings.training-progress { gap: 0; }
+.rankings :is(h2, h3, p, strong, small, b) { overflow-wrap: break-word; }
+.rankings h3 { font-size: 1.0625rem; font-weight: 650; line-height: 1.35; letter-spacing: -.01em; }
+.rankings button { touch-action: manipulation; }
+.rankings button:focus-visible, .rankings select:focus-visible { outline: 2px solid var(--ui-blue); outline-offset: 2px; }
+.rank-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-content: start; min-width: 0; }
+.rank-page { gap: 20px; }
+.rank-page > section { margin-top: 16px; }
+.rank-head h2 { font-size: 1.625rem; font-weight: 700; line-height: 1.18; letter-spacing: -.022em; text-wrap: balance; }
+.rank-head p { max-width: 62ch; margin-top: 6px; color: var(--ui-muted); font-size: .9375rem; line-height: 1.5; }
+.rank-head p:empty { display: none; }
+.rank-link { display: inline-flex; align-items: center; min-height: 44px; margin: -11px 0; color: var(--ui-blue); font-weight: 600; }
+.rank-foot, .rank-sub { max-width: 66ch; color: var(--ui-muted); font-size: .84375rem; line-height: 1.55; }
+.rank-sub { margin-top: 4px; } .rank-sub.is-spaced { margin-top: 24px; }
+.rank-empty { color: var(--ui-muted); line-height: 1.5; }
+.rank-notice { padding: 12px 14px; border-radius: 12px; background: var(--ui-surface); color: var(--ui-ink); font-size: .9375rem; line-height: 1.5; }
+
+/* Photos: the ring says which one is you. */
+.rank-face { position: relative; display: block; flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.rank-face > * { display: grid; place-items: center; overflow: hidden; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.rank-face .rank-photo { background: #39414c; color: #e8ecf2; font-size: .8125rem; font-weight: 650; }
+.rank-face.is-you::after { content: ''; position: absolute; inset: -3px; border: 2px solid var(--rank-you); border-radius: 50%; }
+/* Rows */
+.is-record { color: var(--progress-record); }
+.rank-list li + li, .rank-lifts li + li, .rank-history li + li { border-top: 1px solid var(--progress-line); }
+.rank-row:active, .rank-lifts button:active { background: var(--ui-raised); }
+.rank-place { display: grid; justify-items: start; line-height: 1.2; } .rank-place b { color: var(--ui-muted); font-size: 1.0625rem; font-weight: 650; }
+.is-you .rank-place b, .is-you .rank-value.is-current b { color: #8dbcf7; }
+.rank-moved { display: inline-flex; align-items: center; gap: 3px; font-size: .75rem; font-weight: 600; } .rank-moved svg { width: 7px; height: 6px; fill: currentColor; }
+.rank-moved.is-up { color: var(--progress-up); } .rank-moved.is-down { color: var(--progress-down); }
+.rank-who { min-width: 0; } .rank-who strong { display: block; font-weight: 600; line-height: 1.35; } .rank-who small { display: block; color: var(--ui-muted); font-size: .8125rem; line-height: 1.4; }
+.rank-own { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); background: var(--ui-canvas); }
+.rank-lifts { margin-top: 6px; } .rank-page > .rank-lifts { margin-top: -6px; }
+.rank-lifts button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 0; text-align: left; transition: background-color 120ms; }
+.rank-lifts button > span:not(.rank-face, .rank-at) { flex: 1; min-width: 0; }
+.rank-lifts strong { display: block; font-weight: 600; line-height: 1.35; } .rank-lifts small { display: block; color: var(--ui-muted); font-size: .8125rem; line-height: 1.4; }
+.rank-at { flex: none; max-width: 46%; text-align: right; } .rank-at b { font-weight: 650; } .rank-at.is-first b { color: #8dbcf7; } .rank-at.is-record b { color: var(--progress-record); }
+.rank-weeks { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; max-width: 216px; margin-top: 6px; }
+.rank-weeks i { height: 12px; border-radius: 3px; background: linear-gradient(to top, var(--rank-them) var(--fill, 0%), var(--ui-raised) var(--fill, 0%)); }
+.rank-weeks i[data-days='1'] { --fill: 25%; } .rank-weeks i[data-days='2'] { --fill: 50%; } .rank-weeks i[data-days='3'] { --fill: 75%; } .rank-weeks i[data-days='4'] { --fill: 100%; }
+.is-you .rank-weeks i { background: linear-gradient(to top, var(--rank-you) var(--fill, 0%), var(--ui-raised) var(--fill, 0%)); }
+.rank-history li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 58px; padding: 8px 0; }
+.rank-history { margin-top: 6px; } .rank-history b { font-weight: 650; } .rank-history .is-standing b { color: var(--progress-record); }
+/* Controls */
+.rank-controls, .rank-picks { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; }
+.rank-picks { justify-content: flex-start; } .rank-filters { display: grid; gap: 6px; }
+.rank-choices { display: flex; gap: 20px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.rank-choices::-webkit-scrollbar { display: none; }
+.rank-choices button { flex: none; min-height: 44px; border-bottom: 2px solid transparent; color: var(--ui-muted); font-weight: 600; }
+.rank-choices button:is([aria-pressed='true'], [aria-current]) { border-bottom-color: var(--ui-ink); color: var(--ui-ink); }
+.rankings .rank-choices button:focus-visible { outline-offset: -2px; } .rank-only { font-weight: 600; }
+.rank-pick { min-width: 0; } .rank-pick select { min-height: 44px; max-width: 100%; padding: 0 24px 0 0; border: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23abb3bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 3px center; appearance: none; field-sizing: content; color: var(--ui-ink); font: inherit; font-weight: 600; text-overflow: ellipsis; cursor: pointer; }
+.rank-pick option { background: var(--ui-surface); color: var(--ui-ink); }
+.rank-primary { min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--ui-blue); color: #0e1621; font-weight: 650; }
+.rank-method { display: grid; gap: 26px; } .rank-method p { max-width: 68ch; margin-top: 8px; color: var(--ui-muted); line-height: 1.6; }
+
+/* Dialogs */
+.rank-dialog form { display: grid; gap: 14px; } .rank-dialog p { color: #c4ccda; line-height: 1.55; } .rank-dialog label { margin-bottom: -6px; font-weight: 600; }
+.rank-dialog input { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid #646f80; border-radius: 12px; background: #12151a; color: #fff; font-size: 1rem; }
+.rank-dialog .rank-help { margin-top: -4px; font-size: .84375rem; } .rank-dialog .rank-error { color: #ff9ba6; }
+.settings-dialog .rank-primary { margin-top: 6px; background: var(--ui-blue, #accbfa); color: #0e1621; }
+
+.rank-loading { display: grid; gap: 14px; } .rank-loading > * { display: block; border-radius: 10px; background: var(--ui-surface); } .rank-loading i { width: 46%; height: 28px; } .rank-loading i + i { width: 72%; height: 16px; } .rank-loading u { height: 58px; }
+
+/* The table: every member is a row. Phones show the open ranking, wider screens all three. */
+/* On a phone the row runs to the screen edge, so a cut-off tab shows that there are more. */
+.rank-tabs { gap: 18px; margin: -10px -28px 14px 0; padding-right: 28px; border-bottom: 1px solid var(--progress-line); } .rank-tabs button { font-size: 1rem; }
+.rank-reason { display: block; }
+.rank-columns { display: none; }
+.rank-row { display: grid; grid-template-columns: 34px 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 12px; border-radius: 12px; text-align: left; transition: background-color 120ms; }
+.rank-row .rank-face { width: 40px; height: 40px; }
+.rank-board { margin-inline: -12px; }
+.rank-row.is-you { background: #5b9df01a; } .rank-own { z-index: 1; border-radius: 12px; }
+.rank-value { display: none; } .rank-value.is-current { display: block; }
+.rank-value b { font-size: 1.125rem; font-weight: 700; letter-spacing: -.012em; white-space: nowrap; }
+.rank-row.is-unranked :is(.rank-photo, .rank-who strong, .rank-value b) { opacity: .62; }
+@media (min-width: 768px) {
+  .rank-tabs { gap: 26px; margin-right: 0; padding-right: 0; } .rank-tabs button { font-size: 1.0625rem; }
+  .rank-head h2 { font-size: 1.875rem; }
+  .has-columns :is(.rank-row, .rank-columns) { grid-template-columns: 34px 40px minmax(0, 1fr) repeat(3, minmax(84px, 116px)); column-gap: 14px; }
+  .rank-columns { display: grid; padding: 0 12px 8px; border-bottom: 1px solid var(--progress-line); color: var(--ui-muted); font-size: .84375rem; font-weight: 600; }
+  .rank-columns span:first-child { grid-column: 1 / 4; } .rank-columns span:not(:first-child) { text-align: right; } .rank-columns .is-current { color: var(--ui-ink); }
+  .has-columns .rank-value { display: block; text-align: right; }
+  .has-columns .rank-value:not(.is-current) b { color: var(--ui-muted); font-size: 1rem; font-weight: 500; }
+  .rank-value small { display: block; color: var(--ui-muted); font-size: .8125rem; line-height: 1.3; }
+}
+@media (hover: hover) { .rank-row:not(.is-you):hover, .rank-lifts button:hover { background: #ffffff08; } .rank-row.is-you:hover { background: #5b9df02b; } .rank-link:hover { text-decoration: underline; text-underline-offset: 3px; } .rank-choices button:hover { color: var(--ui-ink); } }
+@media (prefers-reduced-motion: reduce) { .rank-row, .rank-lifts button { transition: none; } }
+@media (prefers-contrast: more) { .rankings { --ui-muted: #d0d6df; } }
+@media (forced-colors: active) { .rank-weeks i { forced-color-adjust: none; } }

@@ -17,9 +17,11 @@ const FinancesTab = lazy(() => import('./tabs/FinancesTab').then((module) => ({ 
 const AIAssistantTab = lazy(() => import('./tabs/AIAssistantTab').then((module) => ({ default: module.AIAssistantTab })));
 const SettingsTab = lazy(() => import('./tabs/SettingsTab').then((module) => ({ default: module.SettingsTab })));
 const CommunityTab = lazy(() => import('./tabs/CommunityTab').then((module) => ({ default: module.CommunityTab })));
+const RankingsTab = lazy(() => import('./tabs/RankingsTab').then((module) => ({ default: module.RankingsTab })));
 
 const tabViews = {
   community: CommunityTab,
+  rankings: RankingsTab,
   settings: SettingsTab,
   home: HomeTab,
   calendar: CalendarTab,
@@ -47,7 +49,7 @@ function LifeOSApp() {
   }
   if (passwordRecovery) return <PasswordRecoveryScreen key={authUser.id} onDone={finishPasswordRecovery} />;
   if (userSettings.status === 'loading') return <AuthLoadingScreen />;
-  if (!userSettings.profile?.username && (userSettings.status === 'ready' || activeTab === 'community')) return <ProfileCompletion key={authUser.id} />;
+  if (!userSettings.profile?.username && (userSettings.status === 'ready' || ['community', 'rankings'].includes(activeTab))) return <ProfileCompletion key={authUser.id} />;
 
   const ActiveView = tabViews[activeTab] ?? HomeTab;
   return (

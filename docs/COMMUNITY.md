@@ -129,8 +129,15 @@ TRAINING_PROFILE_RELEASE.md and community-navigation.spec.js for focused QA.
 
 ## Settings privacy presentation
 
-Settings now explains authenticated audience, historical workout/note sharing and separate Rankings enrollment inline. A saved notes choice is retained while workout sharing is off; notes stay hidden until sharing resumes. Failed reads show unavailable values and Retry, never apparent saved defaults. Sharing reconciliation/policy is unchanged. See [Settings QA](qa/settings-apple-design.md) for local verification and device/accessibility limits. No schema rerun required.
+Settings now explains authenticated audience, historical workout/note sharing and the place in Rankings that sharing gives inline. A saved notes choice is retained while workout sharing is off; notes stay hidden until sharing resumes. Failed reads show unavailable values and Retry, never apparent saved defaults. Sharing reconciliation/policy is unchanged. See [Settings QA](qa/settings-apple-design.md) for local verification and device/accessibility limits. No schema rerun required.
 
 ## Local Apple-style Community UI (2026-11-17)
 
 The complete frontend redesign is implemented locally and is uncommitted/undeployed. Feed/Members, profiles, photo viewing and open exercise/set logs share the local Settings/Companion design language. Existing-capability boundaries, sanitized projections, privacy revalidation and account isolation remain. Contextual Back restores originating controls as well as search/pages/scroll. Read [implementation evidence and QA](qa/community-apple-design.md). No schema rerun required.
+
+## Rankings
+
+Every member is ranked against the whole community on `/rankings`; nobody joins. Results come only from shared
+workouts, so with Workout Sharing off a member is listed without a place. The optional bodyweight
+(`ranking_bodyweights`) is visible to signed-in members while its owner shares workouts, and the dialog says so.
+`community_rankings` runs with the reader's own permissions. [Spec](specs/community-rankings.md), [QA](QA_RANKINGS.md).

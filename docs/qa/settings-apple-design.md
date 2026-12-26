@@ -48,7 +48,7 @@ Date: 2026-11-17. Local implementation on baseline `fe8b99c`; uncommitted and no
 ## Implemented behavior
 
 - Read failure hides unconfirmed profile/language/switch values and offers a serialized Retry. Recovery is read-only; account guards, saved preferences and defaults are unchanged.
-- Privacy descriptions expose audience, historical workouts/notes and separate Rankings enrollment beside the switches, with accessible descriptions. Disabling workout sharing retains the notes preference and explains its effect on re-enabling.
+- Privacy descriptions expose audience, historical workouts/notes and the place in Rankings beside the switches, with accessible descriptions. Disabling workout sharing retains the notes preference and explains its effect on re-enabling.
 - Username and photo have separate named actions. Username editing focuses the input, validates format locally, preserves failed drafts and server uniqueness errors, and returns focus after save/cancel. Photo saves immediately through Use photo or confirmed removal; closing its dialog returns focus to the originating action.
 - Saving, success and failure feedback appears beside the affected operation. Existing mutation exclusion, optimistic rollback and account/revision checks remain intact. Username cancel remains unavailable during writes/photo work to preserve focus and write boundaries.
 - Settings typography and text spacing scale with root text size. Buttons wrap, hit targets remain at least 44px, press feedback is immediate, and reduced motion/transparency plus increased contrast have scoped adaptations. The dark identity remains. The subsequent visual redesign replaces the old 640px column with an inset-group layout and a desktop grid up to 1040px wide.

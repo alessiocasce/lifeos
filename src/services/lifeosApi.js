@@ -313,7 +313,8 @@ async function readMemberShares(userId, author, columns) {
   while (sets < 20000) {
     const last = shares.at(-1);
     const page = await communityRequest(userId, client => {
-      const query = client.from('community_workout_shares').select(columns).eq('author_id', author)
+      const rows = client.from('community_workout_shares').select(columns);
+      const query = (author ? rows.eq('author_id', author) : rows)
         .order('performed_on', { ascending: false }).order('id', { ascending: false }).limit(200);
       return last ? query.or(`performed_on.lt.${last.performed_on},and(performed_on.eq.${last.performed_on},id.lt.${last.id})`) : query;
     }) || [];
@@ -361,6 +362,23 @@ export const communityApi = {
     return query;
   }),
   member: (userId, id) => communityRequest(userId, client => client.from('user_profiles').select(profileFields).eq('user_id', id).maybeSingle()),
+  // Rankings: one read for every page. With the last version, unchanged data is not sent again.
+  async rankings(userId, { since, version = null }) {
+    try { return await communityRequest(userId, client => client.rpc('community_rankings', { p_since: since, p_version: version })); }
+    catch (error) {
+      if (!import.meta.env?.DEV || error?.code !== 'PGRST202') throw error;
+      const { previewRankings } = await import('./rankingsPreview.js');
+      return previewRankings(userId, since, () => readMemberShares(userId, null, `id,author_id,performed_on,sets,set_count`),
+        () => communityRequest(userId, client => client.from('user_profiles').select(profileFields).order('user_id').limit(250)));
+    }
+  },
+  // Optional, only for the Per bodyweight ranking. Without a number the row is deleted.
+  async saveRankingBodyweight(userId, bodyweight) {
+    const table = client => client.from('ranking_bodyweights');
+    if (bodyweight === null) { await communityRequest(userId, client => table(client).delete().eq('user_id', userId)); return; }
+    const changed = await communityRequest(userId, client => table(client).update({ bodyweight_kg: bodyweight }).eq('user_id', userId).select('user_id'));
+    if (!changed?.length) await communityRequest(userId, client => table(client).insert({ user_id: userId, bodyweight_kg: bodyweight }).select('user_id').single());
+  },
   status: (userId, workoutId) => communityRequest(userId, client => client.rpc('workout_share_status', { p_workout: workoutId })),
 };
 

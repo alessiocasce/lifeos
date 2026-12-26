@@ -1,5 +1,8 @@
 # LifeOS progression blueprint
 
+> **Superseded on 2026-12-24** by [Community Rankings](../../specs/community-rankings.md), which is implemented.
+> XP, points, leagues and seasons were not built. One idea was kept: results are described as logged, not verified.
+
 1. **[FINAL-APPROVAL.md](FINAL-APPROVAL.md)** - read first; recommendations and approvals.
 2. **[PRODUCT-SPEC.md](PRODUCT-SPEC.md)** - ONLY current normative product rules.
 3. [IMPLEMENTATION.md](IMPLEMENTATION.md) - tickets, dependencies, tests/security/rollback.

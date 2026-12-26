@@ -16,6 +16,8 @@ export default defineConfig({
       mkdirSync('test-results',{recursive:true}); writeFileSync('test-results/release-bundle-report.json',JSON.stringify(report,null,2));
     } },
     { name:'lifeos-build-version', generateBundle() { this.emitFile({type:'asset',fileName:'build-version.json',source:JSON.stringify({version:buildId})}); } },
+    // Phones on the local network open the dev server over plain http, where browsers hide randomUUID.
+    { name:'lifeos-lan-dev', apply:'serve', transformIndexHtml: () => [{ tag:'script', injectTo:'head-prepend', children:"crypto.randomUUID ||= () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));" }] },
     react(),
     VitePWA({
       registerType: 'prompt',
