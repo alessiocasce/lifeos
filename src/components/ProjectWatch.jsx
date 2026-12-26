@@ -82,7 +82,7 @@ function ProjectWatchState({ project }) {
         <CompanionPermissionControls permissions={data.permissions} disabled={Boolean(busy)} onChange={(permission, enabled) => change('permission', permission, enabled)} />
       </details>
     </> : null}
-    {error ? <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 text-sm text-red-300"><span>{error}</span><button className="icon-button" aria-label={t("Reload Watch")} title={t("Reload Watch")} disabled={Boolean(busy)} onClick={() => setRevision((value) => value + 1)}><RefreshCw size={16} /></button></div> : null}
+    {error ? <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 text-sm text-red-300"><span>{t(error)}</span><button className="icon-button" aria-label={t("Reload Watch")} title={t("Reload Watch")} disabled={Boolean(busy)} onClick={() => setRevision((value) => value + 1)}><RefreshCw size={16} /></button></div> : null}
   </section>;
 }
 
@@ -92,12 +92,12 @@ export function CompanionPermissionControls({ permissions, disabled, onChange })
     ['message', 'Allow proactive messages', 'Let approved Companion interventions reach WhatsApp. Quiet hours and attention limits still apply.'],
   ].map(([key, label, description]) => <label key={key} className="flex min-h-12 cursor-pointer items-start gap-3">
     <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-zinc-300" checked={Boolean(permissions?.[key])} disabled={disabled} onChange={(event) => onChange(key, event.target.checked)} />
-    <span><span className="block text-sm text-zinc-100">{label}</span><span className="mt-1 block max-w-xl text-xs leading-5 text-zinc-400">{description}</span></span>
+    <span><span className="block text-sm text-zinc-100">{t(label)}</span><span className="mt-1 block max-w-xl text-xs leading-5 text-zinc-400">{t(description)}</span></span>
   </label>)}</div>;
 }
 
 function formatTime(value) {
   if (!value) return t('Not yet');
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Unavailable' : date.toLocaleString(getLocale(), { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? t('Unavailable') : date.toLocaleString(getLocale(), { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }

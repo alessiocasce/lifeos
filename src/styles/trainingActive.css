@@ -174,3 +174,13 @@
 @media(min-width:768px) { .training-sheet { top: calc(var(--sheet-viewport-top,0px) + var(--sheet-viewport-height,100dvh) / 2); transform: translateY(-50%); width: min(520px,90vw); border-radius: 20px; } @keyframes training-sheet-in { from { opacity: 0; transform: translateY(calc(-50% + 20px)); } to { opacity: 1; transform: translateY(-50%); } } @keyframes training-sheet-out { from { opacity: 1; transform: translateY(-50%); } to { opacity: 0; transform: translateY(calc(-50% + 20px)); } } }
 @media(prefers-reduced-motion:reduce) { .training-sheet[open],.training-sheet::backdrop { animation-duration: 1ms; } .training-picker-viewport,.training-picker-view { transition: none; } }
 @media(max-width:767px) { .lifeos-shell[data-workspace='workout'] input:not([type='checkbox']),.lifeos-shell[data-workspace='workout'] textarea,.lifeos-shell[data-workspace='workout'] select { font-size: 16px; } .lifeos-shell[data-workspace='workout'] .training-target input { font-size: 32px; } }
+.completion-highlights { display: grid; gap: 18px; min-width: 0; }
+.completion-highlights h3 { font-size: 19px; font-weight: 650; letter-spacing: -.014em; }
+.completion-highlights p { color: var(--muted); font-size: 15px; line-height: 1.5; }
+.completion-highlights dl { margin-top: 4px; }
+.completion-highlights dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.completion-highlights dt { min-width: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 500; }
+.completion-highlights dd { display: grid; flex: none; justify-items: end; max-width: 55%; text-align: right; font-variant-numeric: tabular-nums; }
+.completion-highlights dd > strong { font-size: 16px; font-weight: 650; }
+.completion-highlights dd > span { color: var(--muted); font-size: 13px; }
+.completion-last { display: block; margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.45; }

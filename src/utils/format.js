@@ -19,14 +19,16 @@ const write = (value, options) => new Intl.DateTimeFormat(getLocale(), { timeZon
 const capital = text => text.charAt(0).toLocaleUpperCase(getLocale()) + text.slice(1);
 
 // "Today", "Tomorrow", "Yesterday", otherwise "Mon 28 Dec", with the year only when it differs.
-export function formatDay(value, { today = localDate(), relative = true, weekday = 'short', month = 'short' } = {}) {
+export function formatDay(value, { today = localDate(), relative = true, weekday = 'short', month = 'short', inline = false } = {}) {
+  // Inside a sentence: Italian writes days and months in lower case, English keeps their capitals.
+  const place = text => inline && getLocale().startsWith('it') ? text.toLocaleLowerCase('it') : capital(text), word = key => inline ? t(key).toLocaleLowerCase(getLocale()) : t(key);
   if (!isDay(value)) return '';
   if (relative) {
-    if (value === today) return t('Today');
-    if (value === addDays(today, 1)) return t('Tomorrow');
-    if (value === addDays(today, -1)) return t('Yesterday');
+    if (value === today) return word('Today');
+    if (value === addDays(today, 1)) return word('Tomorrow');
+    if (value === addDays(today, -1)) return word('Yesterday');
   }
-  return capital(write(value, { ...(weekday ? { weekday } : {}), day: 'numeric', month, ...(value.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) }));
+  return place(write(value, { ...(weekday ? { weekday } : {}), day: 'numeric', month, ...(value.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) }));
 }
 
 export const formatFullDay = value => isDay(value) ? capital(write(value, { weekday: 'long', day: 'numeric', month: 'long' })) : '';
@@ -43,3 +45,6 @@ export function formatDuration(minutes) {
   const total = Math.round(Number(minutes) || 0), hours = Math.floor(total / 60), rest = total % 60;
   return hours ? rest ? `${hours} h ${rest} min` : `${hours} h` : `${rest} min`;
 }
+
+// "Tomorrow, 18:30" or nothing for a memo without a date.
+export const memoWhen = (memo, today) => [memo.memo_date ? formatDay(memo.memo_date, { today }) : '', shortTime(memo.memo_time)].filter(Boolean).join(', ');

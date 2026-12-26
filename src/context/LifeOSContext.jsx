@@ -23,10 +23,12 @@ import {
   aiMemoryApi,
   aiReportApi,
   calendarEventApi,
+  calendarSeriesApi,
   dailyReviewApi,
   expenseApi,
   healthLogApi,
   memoApi,
+  personalSettingsApi,
   projectApi,
   projectMoneyEntryApi,
   projectSessionApi,
@@ -171,6 +173,8 @@ export function LifeOSProvider({ children }) {
   const [aiVaultDocuments, setAiVaultDocuments] = useState([]);
   const [aiVaultStatus, setAiVaultStatus] = useState(isSupabaseConfigured ? 'idle' : 'not-configured');
   const [aiVaultError, setAiVaultError] = useState('');
+  const [personal, setPersonal] = useState(() => ({ monthly_budget: null, habits: null, ...boot.snapshot.personal }));
+  const [personalStatus, setPersonalStatus] = useState('idle');
   const [refreshState, setRefreshState] = useState('idle');
   const [refreshError, setRefreshError] = useState('');
   const [lastRefreshAt, setLastRefreshAt] = useState(null);
@@ -287,6 +291,8 @@ export function LifeOSProvider({ children }) {
     setAiVaultDocuments([]);
     setAiVaultError('');
     setAiVaultStatus(status);
+    setPersonal({ monthly_budget: null, habits: null });
+    setPersonalStatus(status);
     setRefreshState('idle');
     setRefreshError('');
     setLastRefreshAt(null);
@@ -701,6 +707,31 @@ export function LifeOSProvider({ children }) {
     return loadCalendarRange(span?.start ?? day, span?.end ?? addDays(day, 2));
   }, [loadCalendarRange]);
 
+  // Repeating events are written ahead in the database; opening the app tops them up.
+  const extendedDay = useRef('');
+  useEffect(() => {
+    const day = today();
+    if (!authUser || extendedDay.current === `${authUser.id}:${day}`) return;
+    extendedDay.current = `${authUser.id}:${day}`;
+    calendarSeriesApi.extend().then(added => { if (added && lastAuthUserId.current === authUser.id) reloadCalendar(); }).catch(() => { extendedDay.current = ''; });
+  }, [authUser, reloadCalendar]);
+
+  const loadPersonal = useCallback(async () => {
+    if (!authUser) return;
+    setPersonalStatus('loading');
+    try {
+      const saved = await personalSettingsApi.read(authUser.id);
+      if (lastAuthUserId.current !== authUser.id) return;
+      setPersonal(saved);
+      setPersonalStatus('ready');
+    } catch {
+      if (lastAuthUserId.current !== authUser.id) return;
+      setPersonalStatus('error');
+      failedLoads.current.add('personal');
+    }
+  }, [authUser]);
+  useEffect(() => { void loadPersonal(); }, [loadPersonal]);
+
   const loadMemos = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setMemosStatus('not-configured');
@@ -1097,7 +1128,7 @@ export function LifeOSProvider({ children }) {
     onChange: setUndoing,
     onStart: entry => { entry.toast = showToast({ message: entry.message, duration: UNDO_MS, action: () => undoQueue.current.undo(entry.key) }); },
     onSettled: entry => dismissToast(entry.toast),
-    onError: (entry, error) => { showToast({ message: t(error?.message || 'Could not delete it. It is back in the list.'), tone: 'error', duration: 6000 }); },
+    onError: () => { showToast({ message: t('Could not delete it. It is back in the list.'), tone: 'error', duration: 6000 }); },
   });
 
   const saveRecord = async (kind, op, id, row) => {
@@ -1122,6 +1153,14 @@ export function LifeOSProvider({ children }) {
       showToast({ message: t('Saved on this device. It will sync when you are back online.') });
       return kept;
     }
+  };
+  const changeSeries = async change => {
+    const userId = authUser.id;
+    try {
+      const saved = await withTimeout(change(), SET_SAVE_TIMEOUT_MS);
+      if (lastAuthUserId.current === userId) { recordRevision.current.event += 1; await reloadCalendar(); }
+      return saved;
+    } catch (error) { throw new Error(friendlyWorkoutError(error).message || 'Failed to save calendar event.'); }
   };
   // Hidden at once, deleted a few seconds later. Writing the deletion down first means it
   // still happens if the app is closed or the connection drops.
@@ -1168,13 +1207,14 @@ export function LifeOSProvider({ children }) {
       ...(projectsStatus === 'ready' ? { projects } : {}),
       ...(expensesStatus === 'ready' ? { expenses: serverExpenses } : {}),
       ...(workoutTemplatesStatus === 'ready' ? { workoutTemplates } : {}),
+      ...(personalStatus === 'ready' ? { personal } : {}),
     };
     const timer = setTimeout(() => {
       if (lastAuthUserId.current !== authUser.id || !Object.keys(patch).length) return;
       if (writeSnapshot(authUser.id, patch, { today: today() })) rememberAccount(authUser);
     }, 400);
     return () => clearTimeout(timer);
-  }, [authUser, userSettings, serverCalendarEvents, calendarEventsStatus, serverMemos, memosStatus, projects, projectsStatus, serverExpenses, expensesStatus, workoutTemplates, workoutTemplatesStatus]);
+  }, [authUser, userSettings, serverCalendarEvents, calendarEventsStatus, serverMemos, memosStatus, projects, projectsStatus, serverExpenses, expensesStatus, workoutTemplates, workoutTemplatesStatus, personal, personalStatus]);
 
   const setUnsavedWork = useCallback((sourceId, meaningful, label = '') => {
     if (!sourceId) return;
@@ -1214,6 +1254,7 @@ export function LifeOSProvider({ children }) {
       selected_month_expenses: () => loadExpenseMonth(month.startDate, month.endDate),
       calendar: reloadCalendar,
       memos: loadMemos,
+      personal: loadPersonal,
       projects: loadProjects,
       project_money: loadProjectMoneyEntries,
       ai_chat_threads: loadAiChatThreads,
@@ -1258,6 +1299,7 @@ export function LifeOSProvider({ children }) {
     loadAiVaultDocuments,
     reloadCalendar,
     syncRecords,
+    loadPersonal,
     loadExpenseMonth,
     loadExpenses,
     loadHealthLogs,
@@ -1277,6 +1319,9 @@ export function LifeOSProvider({ children }) {
     () => workoutSessions.flatMap((session) => session.workout_sets ?? []),
     [workoutSessions],
   );
+
+  const calendarEventsRef = useRef(calendarEvents);
+  calendarEventsRef.current = calendarEvents;
 
   const actions = useMemo(
     () => withFriendlyErrors({
@@ -1552,6 +1597,8 @@ export function LifeOSProvider({ children }) {
         return updatedRows;
       },
       reloadHealthLogs: loadHealthLogs,
+      // A day older than the loaded list, read on its own.
+      readHealthLog: (day) => healthLogApi.getByDate(day),
       saveHealthLog: async (payload) => {
         if (!authUser) {
           throw new Error('Sign in before saving a health log.');
@@ -1584,27 +1631,57 @@ export function LifeOSProvider({ children }) {
       loadExpenseRange,
       createExpense: async (payload) => {
         if (!authUser) throw new Error('Sign in before creating an expense.');
-        return saveRecord('expense', 'create', crypto.randomUUID(), normalizeExpensePayload(payload));
+        return saveRecord('expense', 'create', payload.id || crypto.randomUUID(), normalizeExpensePayload(payload));
       },
       updateExpense: (id, patch) => saveRecord('expense', 'update', id, normalizeExpensePayload(patch)),
       deleteExpense: async (id) => removeRecord('expense', id, 'Expense deleted'),
       loadCalendarRange,
       createCalendarEvent: async (payload) => {
         if (!authUser) throw new Error('Sign in before creating a calendar event.');
-        return saveRecord('event', 'create', crypto.randomUUID(), normalizeCalendarEventPayload(payload));
+        const id = payload.id || crypto.randomUUID(), row = normalizeCalendarEventPayload(payload);
+        if (!payload.repeat) return saveRecord('event', 'create', id, row);
+        return changeSeries(async () => {
+          // The same ID on a second try, so a repetition that failed never leaves two events.
+          const saved = await calendarEventApi.create({ ...row, id });
+          await calendarSeriesApi.repeat(id, payload.repeat, payload.repeat_until);
+          return saved;
+        });
       },
-      updateCalendarEvent: async (id, patch) => {
+      updateCalendarEvent: async (id, patch, { following = false } = {}) => {
         if (!authUser) throw new Error('Sign in before updating a calendar event.');
+        if (following) return changeSeries(() => calendarSeriesApi.update(id, normalizeCalendarEventPayload(patch)));
+        if (patch.repeat) return changeSeries(async () => {
+          const saved = await calendarEventApi.update(id, normalizeCalendarEventPayload(patch));
+          await calendarSeriesApi.repeat(id, patch.repeat, patch.repeat_until);
+          return saved;
+        });
         return saveRecord('event', 'update', id, normalizeCalendarEventPayload(patch));
       },
-      deleteCalendarEvent: async (id) => {
+      deleteCalendarEvent: async (id, { following = false } = {}) => {
         if (!authUser) throw new Error('Sign in before deleting a calendar event.');
+        const event = calendarEventsRef.current.find(item => item.id === id);
+        if (following && event?.series_id) {
+          const ids = calendarEventsRef.current.filter(item => item.series_id === event.series_id && item.event_date >= event.event_date).map(item => item.id);
+          undoQueue.current.add({ key: id, ids, message: t('Repeating event deleted'), commit: async () => {
+            await withTimeout(calendarSeriesApi.end(id), SET_SAVE_TIMEOUT_MS).catch(error => { throw friendlyWorkoutError(error); });
+            ids.forEach(item => deletedIds.current.add(item));
+            applyRecord('event', rows => rows.filter(row => row.series_id !== event.series_id || row.event_date < event.event_date).map(row => row.series_id === event.series_id ? { ...row, series_id: null } : row));
+          } });
+          return;
+        }
         removeRecord('event', id, 'Event deleted');
+      },
+      savePersonal: async (patch) => {
+        if (!authUser) throw new Error('Sign in before saving.');
+        const userId = authUser.id;
+        const saved = await withTimeout(personalSettingsApi.save(userId, patch), SET_SAVE_TIMEOUT_MS).catch(error => { throw friendlyWorkoutError(error); });
+        if (lastAuthUserId.current === userId) { setPersonal(saved); setPersonalStatus('ready'); }
+        return saved;
       },
       reloadMemos: loadMemos,
       createMemo: async (payload) => {
         if (!authUser) throw new Error('Sign in before creating a memo.');
-        return saveRecord('memo', 'create', crypto.randomUUID(), normalizeMemoPayload(payload));
+        return saveRecord('memo', 'create', payload.id || crypto.randomUUID(), normalizeMemoPayload(payload));
       },
       updateMemo: async (id, patch) => {
         if (!authUser) throw new Error('Sign in before updating a memo.');
@@ -1926,6 +2003,8 @@ export function LifeOSProvider({ children }) {
     memos,
     memosError,
     memosStatus,
+    personal,
+    personalStatus,
     projects,
     projectsError,
     projectsStatus,

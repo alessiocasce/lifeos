@@ -70,3 +70,9 @@ function toCount(value) {
   const count = Number(value);
   return Number.isInteger(count) && count >= 0 ? count : 0;
 }
+
+// The member's own list, in their order. Nothing chosen yet means the original three.
+export function chosenHabits(habits) {
+  if (!Array.isArray(habits)) return HEALTH_HABITS;
+  return habits.map(({ id, name }) => HEALTH_HABITS.find((habit) => habit.id === id) || { id, label: String(name || ''), own: true }).filter((habit) => habit.id && habit.label);
+}

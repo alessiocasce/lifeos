@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 for (const [width, height] of [[375, 812], [390, 844], [393, 852], [430, 932], [1280, 800], [1440, 900], [1920, 1080]]) {
-  for (const route of ['/', '/workout', '/projects', '/assistant', '/health', '/calendar', '/memos', '/finances']) {
+  for (const route of ['/', '/recap', '/workout', '/projects', '/assistant', '/health', '/calendar', '/memos', '/finances']) {
     test(`workspace controls remain usable at ${width}x${height}: ${route}`, async ({ page }, info) => {
       await page.setViewportSize({ width, height });
       await page.route('**/*', (request) => new URL(request.request().url()).hostname === '127.0.0.1' ? request.continue() : request.abort());
@@ -12,13 +12,14 @@ for (const [width, height] of [[375, 812], [390, 844], [393, 852], [430, 932], [
       await expect(page.getByRole('navigation', { name: width < 768 ? 'Mobile navigation' : 'Primary navigation', exact: true })).toBeVisible();
       const ready = {
         '/': page.getByRole('button', { name: 'Talk to Companion', exact: true }),
+        '/recap': page.getByRole('navigation', { name: 'Week', exact: true }),
         '/workout': page.getByRole('button', { name: 'Save Set', exact: true }),
         '/projects': page.getByRole('button', { name: 'New Project', exact: true }),
         '/assistant': page.getByTestId('brain-message-input'),
         '/health': page.getByRole('button', { name: 'Log Shower', exact: true }),
         '/calendar': page.getByRole('button', { name: 'New event', exact: true }),
         '/memos': page.getByRole('button', { name: 'Create memo', exact: true }),
-        '/finances': page.getByRole('button', { name: 'Save expense', exact: true }),
+        '/finances': page.getByRole('button', { name: 'New expense', exact: true }),
       };
       await expect(ready[route]).toBeVisible();
       const undersized = await page.locator('button, summary').evaluateAll((elements) => elements.flatMap((element) => {

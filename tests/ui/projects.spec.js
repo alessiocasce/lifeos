@@ -16,19 +16,20 @@ async function openProject(page) {
   await expect(page.getByRole('heading', { name: 'Start Session', exact: true })).toBeVisible();
 }
 
-test('project filter keeps completed work accessible', async ({ page }) => {
+test('completed work stays accessible after the active projects', async ({ page }) => {
   await page.goto('/projects');
-  await page.getByRole('button', { name: 'Active', exact: true }).click();
-  await expect(page.getByRole('button', { name: /Study archive/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'All projects' }).click();
-  await expect(page.getByRole('button', { name: /Study archive/ })).toBeVisible();
+  const cards = page.locator('.project-card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText('Release LifeOS');
+  await expect(cards.last()).toContainText('Study archive');
+  await expect(cards.last()).toContainText('Completed');
 });
 
 test('empty Projects stays quiet without fake statistics', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('qa-projects', '[]'));
   await page.goto('/projects');
   await expect(page.getByText('No projects yet.', { exact: true })).toBeVisible();
-  await expect(page.getByText('recorded this week', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('of project work this week', { exact: false })).toHaveCount(0);
 });
 
 test('active session resumes from the list and blocks parallel sessions', async ({ page }) => {
@@ -38,9 +39,9 @@ test('active session resumes from the list and blocks parallel sessions', async 
     localStorage.setItem('qa-projects', JSON.stringify(rows));
   });
   await page.goto('/projects');
-  await page.getByRole('button', { name: /Session in progress/ }).click();
+  await page.getByRole('button', { name: /Session in progress/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Active Session' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('button', { name: /Study archive/ }).click();
   await expect(page.getByText('Another project session is active.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start Session', exact: true })).toHaveCount(0);
@@ -48,10 +49,10 @@ test('active session resumes from the list and blocks parallel sessions', async 
 
 test('project session target/proof, manual progress and history stay functional', async ({ page }) => {
   await openProject(page);
-  await page.getByLabel('Target Output').fill('Ship the release checklist');
+  await page.getByLabel('What will you work on?').fill('Ship the release checklist');
   await page.getByRole('button', { name: 'Start Session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Active Session', exact: true })).toBeVisible();
-  await page.getByLabel('Proof of Work').fill('Checklist verified and published');
+  await page.getByLabel('What did you get done?').fill('Checklist verified and published');
   await page.getByRole('button', { name: 'End Session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Start Session', exact: true })).toBeVisible();
   await expect(page.getByText('Checklist verified and published')).toBeVisible();
@@ -78,7 +79,7 @@ test('project creation/edit and native dialog focus restore correctly', async ({
   await edit.click();
   editor = page.getByRole('dialog', { name: 'Edit project', exact: true });
   await editor.getByLabel('Project Name').fill('Research and decisions');
-  await editor.getByRole('button', { name: 'Update Project', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Research and decisions' })).toBeVisible();
   await edit.click();
   await page.keyboard.press('Escape');
@@ -97,12 +98,14 @@ test('project money create/edit/delete stays behind a secondary surface', async 
   await editor.getByRole('button', { name: 'Add Expense', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByText('Release tooling')).toBeVisible();
-  await page.getByRole('button', { name: 'Edit money entry' }).click();
+  await page.getByRole('button', { name: /Release tooling/ }).click();
   editor = page.getByRole('dialog', { name: 'Project Expense', exact: true });
   await editor.getByLabel('Amount').fill('30');
-  await editor.getByRole('button', { name: 'Update Entry' }).click();
+  await editor.getByRole('button', { name: 'Save changes' }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('qa-project-money'))[0].amount)).toBe(30);
-  await page.getByRole('button', { name: 'Delete money entry' }).click();
+  await expect(editor).toHaveCount(0);
+  await page.getByRole('button', { name: /Release tooling/ }).click();
+  await editor.getByRole('button', { name: 'Delete entry', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete entry', exact: true }).click();
   await expect(page.getByText('Release tooling')).toHaveCount(0);
 });
@@ -121,14 +124,14 @@ test('failed project delete stays on the detail without unhandled exceptions', a
 
 test('changing projects never silently reuses a session draft', async ({ page }) => {
   await openProject(page);
-  await page.getByLabel('Target Output').fill('Only for Release LifeOS');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByLabel('What will you work on?').fill('Only for Release LifeOS');
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(page.getByLabel('Target Output')).toHaveValue('Only for Release LifeOS');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByLabel('What will you work on?')).toHaveValue('Only for Release LifeOS');
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Discard changes', exact: true }).click();
   await page.getByRole('button', { name: /Study archive/ }).click();
-  await expect(page.getByLabel('Target Output')).toHaveValue('');
+  await expect(page.getByLabel('What will you work on?')).toHaveValue('');
 });
 
 for (const [width, height] of [[375, 812], [390, 844], [393, 852], [430, 932], [1280, 800], [1440, 900], [1920, 1080]]) {

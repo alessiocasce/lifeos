@@ -5,6 +5,7 @@ import { useLifeOS } from '../context/LifeOSContext';
 import { setLanguage, useLanguage } from '../i18n';
 import { authApi, identityApi } from '../services/lifeosApi';
 import { normalizeUsername } from '../utils/userSettingsIdentity';
+import { isNetworkError } from '../utils/workoutOutbox';
 import { expiredRecoveryReturn } from '../utils/authRecovery';
 
 export function AuthScreen() {
@@ -58,7 +59,7 @@ export function AuthScreen() {
         setForm((prev) => ({ ...prev, password: '' }));
       }
     } catch (error) {
-      setFormError(error.message || t("Authentication failed."));
+      setFormError(isNetworkError(error) ? 'You are offline. Check the connection and try again.' : error.message || 'Authentication failed.');
     } finally {
       submitting.current = false;
       setLoading(false);
@@ -101,7 +102,7 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={loading}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded border border-zinc-300 bg-zinc-200 px-3 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-white disabled:border-white/10 disabled:bg-white/[0.03] disabled:text-zinc-400"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[color:var(--ui-blue)] px-3 py-3 text-base font-semibold text-[#142033] transition-opacity active:opacity-60 disabled:opacity-50"
             >
               {loading ? <Loader2 size={16} className="animate-spin" /> : isSignUp ? <UserPlus size={16} /> : <LogIn size={16} />}
               {loading ? t("Authenticating") : isSignUp ? t("Create Account") : t("Enter LifeOS")}
@@ -126,7 +127,7 @@ export function AuthScreen() {
         </div>
 
         {message ? <p role="status" className="mt-3 border-l-2 border-emerald-400/50 px-3 py-2 text-sm leading-6 text-emerald-200">{t(message)}</p> : null}
-        {formError || authError ? <p role="alert" className="mt-3 border-l-2 border-red-400/50 px-3 py-2 text-sm leading-6 text-red-200">{formError || authError}</p> : null}
+        {formError || authError ? <p role="alert" className="mt-3 border-l-2 border-red-400/50 px-3 py-2 text-sm leading-6 text-red-200">{t(formError || authError)}</p> : null}
       </div>
     </AuthFrame>
   );

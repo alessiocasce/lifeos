@@ -35,6 +35,12 @@ export default defineConfig({
         theme_color: '#0a0a0a',
         orientation: 'portrait',
         categories: ['productivity', 'health', 'finance'],
+        // Press and hold the app icon. The app is Italian by default.
+        shortcuts: [
+          { name: 'Nuova spesa', short_name: 'Spesa', url: '/finances?new=expense', icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Nuovo promemoria', short_name: 'Promemoria', url: '/memos?new=memo', icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Allenamento', short_name: 'Allenamento', url: '/workout', icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }] },
+        ],
         icons: [
           {
             src: '/pwa-192x192.png',

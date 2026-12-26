@@ -9,6 +9,8 @@ const MAX_PULL = 112;
 const REFRESH_HOLD_OFFSET = 56;
 const SNAP_BACK_DURATION = 220;
 const DRAG_THRESHOLD = 10;
+// Looking for a new version must never hold up the data.
+const UPDATE_CHECK_MS = 2500;
 
 export function PullToRefresh({ children }) {
   const { activeWorkoutSession, meaningfulUnsavedWork, refreshLifeOS } = useLifeOS();
@@ -139,14 +141,14 @@ export function PullToRefresh({ children }) {
     try {
       const [dataResult, updateResult] = await Promise.all([
         refreshLifeOS({ reason: 'pull-to-refresh' }),
-        checkForAppUpdate(),
+        Promise.race([checkForAppUpdate(), new Promise(resolve => setTimeout(() => resolve({ available: false }), UPDATE_CHECK_MS))]),
       ]);
 
       if (updateResult.available) {
         const blockingWork = unsavedWorkRef.current[0];
         if (blockingWork || liveTrainingRef.current) {
           setState('update-ready');
-          setMessage(blockingWork ? t("Update ready - {v0}.", { v0: blockingWork.label }) : t("Update ready - finish your workout first."));
+          setMessage(blockingWork ? t("Update ready - {v0}.", { v0: t(blockingWork.label) }) : t("Update ready - finish your workout first."));
           resultDisplayDuration = 4000;
         } else {
           setState('updating');
@@ -184,14 +186,14 @@ export function PullToRefresh({ children }) {
         style={{ opacity: indicatorOpacity }}
       >
         <div
-          className="flex min-h-9 max-w-[calc(100vw-24px)] items-center gap-2 rounded-md border border-cyan-400/20 bg-[#0a0a0a]/95 px-3 py-2 shadow-glow backdrop-blur"
+          className="flex min-h-9 max-w-[calc(100vw-24px)] items-center gap-2 rounded-full border border-[color:var(--ui-line)] bg-[color:var(--ui-raised)] px-4 py-2 shadow-lg"
           style={{
             transform: `translate3d(0, ${indicatorOffset}px, 0)`,
             transition: isDragging ? 'none' : `transform ${SNAP_BACK_DURATION}ms ease`,
           }}
         >
           <RefreshIcon state={state} />
-          <span className="data-text truncate text-[11px] text-zinc-200">{message || refreshLabel(state)}</span>
+          <span className="truncate text-[13px] font-medium text-[color:var(--ui-ink)]">{message || refreshLabel(state)}</span>
         </div>
       </div>
       <div
@@ -209,10 +211,10 @@ export function PullToRefresh({ children }) {
 }
 
 function RefreshIcon({ state }) {
-  if (state === 'refreshing' || state === 'updating') return <Loader2 size={14} className="animate-spin text-cyan-300" />;
+  if (state === 'refreshing' || state === 'updating') return <Loader2 size={14} className="animate-spin text-[color:var(--ui-blue)]" />;
   if (state === 'updated') return <Check size={14} className="text-emerald-300" />;
   if (state === 'failed' || state === 'update-ready') return <TriangleAlert size={14} className="text-amber-300" />;
-  return <RefreshCw size={14} className={`text-cyan-300 transition-transform ${state === 'ready' ? 'rotate-180' : ''}`} />;
+  return <RefreshCw size={14} className={`text-[color:var(--ui-blue)] transition-transform ${state === 'ready' ? 'rotate-180' : ''}`} />;
 }
 
 function refreshLabel(state) {

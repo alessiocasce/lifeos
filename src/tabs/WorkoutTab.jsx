@@ -35,6 +35,11 @@ import { friendlyWorkoutError } from '../utils/workoutOutbox';
 import { readProgressView, reopensProgress, writeProgressView } from '../utils/progressView';
 import { exerciseIdentityKey, resolveExercise } from '../utils/exerciseCatalog';
 import { isDurationMeasure } from '../utils/trainingMetrics';
+import { ShareWorkoutButton, WorkoutHighlights } from '../components/WorkoutHighlights';
+import { useTrainingHistory } from '../hooks/useTrainingHistory';
+import { useWakeLock } from '../hooks/useWakeLock';
+import { workoutHighlights } from '../utils/workoutHighlights';
+import { formatDay } from '../utils/format';
 import { WorkoutRestTimer } from '../components/WorkoutRestTimer';
 import { useWorkoutHistoryFilter } from '../hooks/useWorkoutHistoryFilter';
 import { ExerciseSelector } from '../components/ExerciseSelector';
@@ -201,6 +206,8 @@ export function WorkoutTab() {
     );
     return () => setUnsavedWork('workout-set', false);
   }, [activeWorkoutSession, setForm, setUnsavedWork, savingSet, editForm, authUser?.id]);
+
+  useWakeLock(Boolean(activeWorkoutSession && !activeWorkoutSession.ended_at) && trainingView === 'live');
 
   const startWorkout = async (event) => {
     event.preventDefault();
@@ -952,6 +959,8 @@ function HistoricalSets({ sets }) {
   ))}</div>;
 }
 
+const LastTime = ({ date, set, today }) => <small className="completion-last">{t('Last time, {day}: {set}', { day: formatDay(date, { today, inline: true }), set: formatSetResult(set) })}</small>;
+
 function WorkoutCompleted({ session, onBack, onReopen }) {
   const [reopening, setReopening] = useState(false);
   const [reopenError, setReopenError] = useState('');
@@ -960,7 +969,9 @@ function WorkoutCompleted({ session, onBack, onReopen }) {
     setReopening(true); setReopenError('');
     try { await onReopen(); } catch (error) { setReopenError(error.message); setReopening(false); }
   };
-  const { authUser, workoutTemplates, createWorkoutTemplate, createWorkoutTemplateExercise, reloadWorkoutTemplates } = useLifeOS();
+  const { authUser, workoutSessions, workoutTemplates, createWorkoutTemplate, createWorkoutTemplateExercise, reloadWorkoutTemplates } = useLifeOS();
+  const today = useLocalDay(), history = useTrainingHistory(authUser?.id, workoutSessions);
+  const highlights = useMemo(() => history.rows ? workoutHighlights(session, history.rows, today) : null, [session, history.rows, today]);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateSaved, setTemplateSaved] = useState(() => readCompletionTemplate(authUser?.id, session.id)?.done === true);
   const [templateError, setTemplateError] = useState('');
@@ -1028,10 +1039,13 @@ function WorkoutCompleted({ session, onBack, onReopen }) {
         {metrics.durationMinutes !== null ? <div><dt>{t('Duration')}</dt><dd>{metrics.durationMinutes} <small>min</small></dd></div> : null}
       </dl>
     </section>
+    <WorkoutHighlights session={session} highlights={highlights} />
+    {count ? <ShareWorkoutButton session={session} records={highlights?.records} disabled={savingTemplate || reopening} /> : null}
     <div className="completion-summary"><h3>{t('Workout summary')}</h3>
       {groups.map(([key, sets], index) => <section className="completion-exercise" key={key} aria-label={exerciseLabel(sets[0])}>
         <header><span>{String(index + 1).padStart(2, '0')}</span><h4>{exerciseLabel(sets[0])}</h4><small>{countLabel(sets.length, 'set', 'sets')}</small></header>
         <HistoricalSets sets={sets} />
+        {highlights?.last.has(exerciseIdentityKey(sets[0])) ? <LastTime {...highlights.last.get(exerciseIdentityKey(sets[0]))} today={today} /> : null}
       </section>)}
       {!count ? <p>{t('No sets recorded.')}</p> : null}
     </div>

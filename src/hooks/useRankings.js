@@ -48,5 +48,5 @@ export function useRankings(userId) {
   const retry = useCallback(() => { show(EMPTY); void load(); }, [load, show]);
   // Exercise names depend on the language.
   const model = useMemo(() => state.payload ? buildRankings(state.payload, userId, today) : null, [state.payload, userId, today, language]);
-  return { model, error: state.error, retry, reload: load };
+  return { model, payload: state.payload, error: state.error, retry, reload: load };
 }

@@ -136,6 +136,7 @@ const calendarEventSelect = `
   location,
   notes,
   status,
+  series_id,
   created_at,
   updated_at
 `;
@@ -985,7 +986,7 @@ export const calendarEventApi = {
     );
   },
 
-  async listByRange(startDate, endDate, limit = 250) {
+  async listByRange(startDate, endDate, limit = 1000) {
     return throwIfError(
       await requireSupabase()
         .from('calendar_events')
@@ -1016,6 +1017,46 @@ export const calendarEventApi = {
 
   async delete(id) {
     return throwIfError(await requireSupabase().from('calendar_events').delete().eq('id', id));
+  },
+};
+
+export const calendarSeriesApi = {
+  async repeat(eventId, frequency, until) {
+    return throwIfError(await requireSupabase().rpc('repeat_calendar_event', { p_event: eventId, p_frequency: frequency, p_until: until || null }));
+  },
+  async update(eventId, event) {
+    return throwIfError(await requireSupabase().rpc('update_calendar_series', { p_event: eventId, p_title: event.title, p_start: event.start_time,
+      p_end: event.end_time, p_category: event.category, p_location: event.location, p_notes: event.notes }));
+  },
+  async end(eventId) {
+    return throwIfError(await requireSupabase().rpc('end_calendar_series', { p_event: eventId }));
+  },
+  async extend() {
+    return throwIfError(await requireSupabase().rpc('extend_calendar_series'));
+  },
+};
+
+export const personalSettingsApi = {
+  async read() {
+    return throwIfError(await requireSupabase().from('personal_settings').select('monthly_budget,habits').maybeSingle()) || { monthly_budget: null, habits: null };
+  },
+  async save(userId, patch) {
+    const row = Object.fromEntries(['monthly_budget', 'habits'].filter(key => key in patch).map(key => [key, patch[key]]));
+    return throwIfError(await requireSupabase().from('personal_settings').upsert({ user_id: userId, ...row }, { onConflict: 'user_id' }).select('monthly_budget,habits').single());
+  },
+};
+
+// Looks past what the app has loaded. Rows stay scoped to their owner by the database.
+export const searchApi = {
+  async find(text, limit = 8) {
+    const pattern = `%${text.replace(/[\\%_]/g, match => `\\${match}`)}%`;
+    const client = requireSupabase();
+    const [events, memos, expenses] = await Promise.all([
+      client.from('calendar_events').select(calendarEventSelect).ilike('title', pattern).order('event_date', { ascending: false }).limit(limit),
+      client.from('memos').select(memoSelect).ilike('title', pattern).order('created_at', { ascending: false }).limit(limit),
+      client.from('expenses').select(expenseSelect).ilike('vendor', pattern).order('spent_on', { ascending: false }).limit(limit),
+    ]);
+    return { events: throwIfError(events), memos: throwIfError(memos), expenses: throwIfError(expenses) };
   },
 };
 

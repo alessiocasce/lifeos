@@ -1,7 +1,7 @@
 import { getLocale } from '../i18n';
 import { t } from '../i18n';
-import { Bell, CalendarDays, ChevronRight, Command, Dumbbell, HeartPulse, Hexagon, Landmark, ListOrdered, LogOut, MessageSquare, Settings, Target, Users, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Bell, CalendarDays, CalendarRange, ChevronRight, Command, Dumbbell, HeartPulse, Hexagon, Landmark, ListOrdered, LogOut, MessageSquare, Search, Settings, Target, Users, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLifeOS } from '../context/LifeOSContext';
 import { useLocalDay } from '../hooks/useLocalDay';
@@ -11,8 +11,10 @@ import { MobileNavigation } from './MobileNavigation';
 import { PullToRefresh } from './PullToRefresh';
 import { AppUpdateNotice } from './AppUpdates';
 import { Toast } from './Toast';
+import { RecordSheets } from './RecordSheets';
 import { useSheetDrag } from '../hooks/useSheetDrag';
 import { appUpdate } from '../utils/pwaUpdate';
+import { openSheet } from '../utils/recordSheet';
 import { clearCommunitySession, invalidateCommunity } from '../utils/communityCache';
 import '../styles/navigation.css';
 import '../styles/mobileViewport.css';
@@ -29,10 +31,41 @@ const destinations = {
   calendar: { label: 'Calendar', icon: CalendarDays },
   memos: { label: 'Memos', icon: Bell },
   finances: { label: 'Finances', icon: Landmark },
+  recap: { label: 'Your week', icon: CalendarRange },
 };
 const primary = ['home', 'workout', 'community', 'rankings', 'projects', 'assistant'];
 const utilities = ['health', 'calendar', 'memos', 'finances', 'settings'];
 const moreDestinations = ['rankings', 'projects', ...utilities];
+
+// Training always opens on its own first view, and Community and Rankings keep their own places.
+const keepsPlace = tab => !['workout', 'community', 'rankings', 'assistant'].includes(tab);
+
+// Coming back to a screen finds it where it was left. The content may still be arriving, so
+// the place is tried for a moment, and any touch or key gives up at once.
+function useScrollPlaces(activeTab) {
+  const places = useRef({}), recording = useRef(null), first = useRef(true);
+  useEffect(() => {
+    const scroll = () => { if (recording.current) places.current[recording.current] = window.scrollY; };
+    window.addEventListener('scroll', scroll, { passive: true });
+    return () => window.removeEventListener('scroll', scroll);
+  }, []);
+  useLayoutEffect(() => {
+    if (first.current) { first.current = false; recording.current = keepsPlace(activeTab) ? activeTab : null; return undefined; }
+    recording.current = null;
+    if (['community', 'rankings'].includes(activeTab)) return undefined;
+    const target = keepsPlace(activeTab) && places.current[activeTab] || 0, until = performance.now() + 1200;
+    let frame = null;
+    const finish = () => { cancelAnimationFrame(frame); for (const type of ['touchstart', 'wheel', 'keydown']) window.removeEventListener(type, finish); if (keepsPlace(activeTab)) recording.current = activeTab; };
+    const step = () => {
+      window.scrollTo({ top: target, behavior: 'instant' });
+      if (Math.abs(window.scrollY - target) < 2 || performance.now() > until) frame = requestAnimationFrame(finish);
+      else frame = requestAnimationFrame(step);
+    };
+    for (const type of ['touchstart', 'wheel', 'keydown']) window.addEventListener(type, finish, { passive: true, once: true });
+    step();
+    return () => { cancelAnimationFrame(frame); for (const type of ['touchstart', 'wheel', 'keydown']) window.removeEventListener(type, finish); };
+  }, [activeTab]);
+}
 
 export function Shell({ children }) {
   const { activeTab, authUser, userSettings, setActiveTab, signOut, workoutSessions, workoutSessionsStatus, meaningfulUnsavedWork } = useLifeOS();
@@ -49,6 +82,23 @@ export function Shell({ children }) {
   const today = useLocalDay();
   const destination = destinations[activeTab] || destinations.home;
   useEffect(() => { setMoreOpen(false); }, [activeTab]);
+  useScrollPlaces(activeTab);
+  useEffect(() => {
+    const shortcut = event => {
+      if (event.key?.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      if (!document.querySelector('dialog[open]')) openSheet('search');
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
+  // App icon shortcuts arrive as ?new=expense and are used once.
+  const [wanted] = useState(() => new URLSearchParams(window.location.search).get('new'));
+  useEffect(() => {
+    if (!['expense', 'memo', 'event'].includes(wanted)) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    openSheet(wanted);
+  }, [wanted]);
 
   useEffect(() => {
     const updateOnline = () => setOnline(navigator.onLine);
@@ -95,9 +145,11 @@ export function Shell({ children }) {
   useSheetDrag(sheetRef, { onDismiss: () => { sheetRef.current?.close(); } });
 
   const navigate = (tab) => {
+    const same = tab === activeTab;
     if (setActiveTab(tab) === false) return;
     setMoreOpen(false);
-    window.scrollTo({ top: 0 });
+    // Tapping the screen already open goes to its top.
+    if (same || !keepsPlace(tab)) window.scrollTo({ top: 0, behavior: same && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   };
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -135,6 +187,7 @@ export function Shell({ children }) {
           <div className="flex items-center gap-3">
             {!online ? <span className="connection-label text-amber-300">{t("Offline")}</span> : null}
             <time className="header-date" dateTime={today}>{new Date(today + 'T12:00:00').toLocaleDateString(getLocale(), { day: '2-digit', month: 'short' })}</time>
+            <button type="button" className="icon-button header-search" title={t('Search or add')} aria-label={t('Search or add')} aria-keyshortcuts="Control+K" onClick={() => openSheet('search')}><Search size={20} /></button>
             {activeTab !== 'assistant' ? <button className="icon-button hidden md:inline-flex" title={t("Open Companion")} aria-label={t("Open Companion")} onClick={() => navigate('assistant')}><MessageSquare size={18} /></button> : null}
           </div>
         </header>
@@ -142,9 +195,10 @@ export function Shell({ children }) {
       </main>
       {/* Keep fixed docks outside app ancestors that can establish containing blocks. */}
       {createPortal(<div className="shell-docks" data-workspace={activeTab}>
-      <MobileNavigation destinations={destinations} activeTab={activeTab} moreDestinations={moreDestinations} keyboardOpen={keyboardOpen} moreOpen={moreOpen} onNavigate={navigate} onMore={trigger => { moreTrigger.current = trigger; setMoreOpen(true); }} />
+      <MobileNavigation destinations={destinations} activeTab={activeTab === 'recap' ? 'home' : activeTab} moreDestinations={moreDestinations} keyboardOpen={keyboardOpen} moreOpen={moreOpen} onNavigate={navigate} onMore={trigger => { moreTrigger.current = trigger; setMoreOpen(true); }} />
       <Toast />
       </div>, document.body)}
+      <RecordSheets navigate={navigate} destinations={destinations} />
       <dialog ref={sheetRef} className="utility-sheet" data-closing={!moreOpen} aria-labelledby="utility-title"
         onCancel={event => { event.preventDefault(); setMoreOpen(false); }}
         onAnimationEnd={event => { if (event.target === sheetRef.current && event.animationName === 'utility-exit' && !moreOpen) sheetRef.current?.close(); }}

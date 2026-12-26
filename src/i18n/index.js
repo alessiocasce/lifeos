@@ -4,7 +4,7 @@ import italian from './it.json' with { type: 'json' };
 let language = 'it';
 const listeners = new Set();
 const folded = new Map(Object.entries(italian).map(([key,value])=>[key.trim().toLowerCase(),value]));
-const english = { 'muscle.chest':'Chest','muscle.back':'Back','muscle.shoulders':'Shoulders','muscle.biceps':'Biceps','muscle.triceps':'Triceps','muscle.quadriceps':'Quadriceps','muscle.hamstrings':'Hamstrings','muscle.glutes':'Glutes','muscle.calves':'Calves','muscle.core':'Core','muscle.full_body':'Full body','muscle.cardio':'Cardio','rankings.record':'Record','rankings.records':'Records','unit.rep':'rep','unit.reps':'reps' };
+const english = { 'time.clock':'Time','Active project':'Active','Completed project':'Completed','muscle.chest':'Chest','muscle.back':'Back','muscle.shoulders':'Shoulders','muscle.biceps':'Biceps','muscle.triceps':'Triceps','muscle.quadriceps':'Quadriceps','muscle.hamstrings':'Hamstrings','muscle.glutes':'Glutes','muscle.calves':'Calves','muscle.core':'Core','muscle.full_body':'Full body','muscle.cardio':'Cardio','rankings.record':'Record','rankings.records':'Records','unit.rep':'rep','unit.reps':'reps' };
 export const getLanguage = () => language;
 export const getLocale = () => language === 'it' ? 'it-IT' : 'en-GB';
 export function setLanguage(next) {

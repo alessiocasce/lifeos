@@ -10,7 +10,7 @@ test('health habit edits persist, decrement and survive reload', async ({ page }
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('qa-health'))[0].hygiene.shower.count)).toBe(1);
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Daily habits' })).toContainText('1 logged');
+  await expect(page.getByRole('button', { name: 'Remove Shower entry', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Remove Shower entry', exact: true }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('qa-health'))[0].hygiene.shower.count)).toBe(0);
@@ -21,7 +21,7 @@ test('health failure retains edit without false saved feedback', async ({ page }
   await page.goto('/health');
   await page.getByRole('button', { name: 'Log Creatine', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('not saved');
-  await expect(page.getByRole('region', { name: 'Daily habits' })).toContainText('1 logged');
+  await expect(page.getByRole('button', { name: 'Remove Creatine entry', exact: true })).toBeVisible();
   await expect(page.getByText('Saved', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('qa-health'))).toBeNull();
 });
@@ -38,7 +38,10 @@ test('selected historical date writes do not change today', async ({ page }) => 
   expect(rows[0].logged_on).toBe('2026-01-02');
   expect(rows[0].coffee).toBe(1);
   await date.fill(today);
-  await expect(page.getByRole('heading', { name: 'Today Check-In' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Day' })).toContainText('Today');
+  await expect(page.getByRole('group', { name: 'Coffee' }).getByRole('status')).toHaveText('0');
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(page.getByRole('navigation', { name: 'Day' })).toContainText('Yesterday');
 });
 
 test('rapid habit edits save serially without losing the latest count', async ({ page }) => {
@@ -49,7 +52,7 @@ test('rapid habit edits save serially without losing the latest count', async ({
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('qa-health'))[0].hygiene.skin.count)).toBe(2);
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Daily habits' })).toContainText('2 logged');
+  await expect(page.getByRole('button', { name: 'Log Skin', exact: true })).toContainText('×2');
 });
 
 test('notes blur retries retain the failed value and persist after recovery', async ({ page }) => {
@@ -70,8 +73,39 @@ test('notes blur retries retain the failed value and persist after recovery', as
 
 test('empty Health does not invent recorded patterns', async ({ page }) => {
   await page.goto('/health');
-  await expect(page.getByText('No persisted health logs yet.', { exact: false })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Recorded patterns' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Log Shower', exact: true })).toBeEnabled();
+  await expect(page.getByRole('region', { name: 'Recent days' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Sleep over seven days' })).toHaveCount(0);
+});
+
+test('nothing can be counted before the day has loaded', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('qa-health-delay', '1200'); localStorage.setItem('qa-health', JSON.stringify([{ id: 'qa-health', logged_on: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date()), coffee: 3, hygiene: { shower: { count: 1, times: [] } } }])); });
+  await page.goto('/health');
+  await expect(page.getByRole('button', { name: 'Increase Coffee', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Log Shower', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Increase Coffee', exact: true }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  const [row] = await page.evaluate(() => JSON.parse(localStorage.getItem('qa-health')));
+  expect(row.coffee).toBe(4);
+  expect(row.hygiene.shower.count).toBe(1);
+});
+
+test('a member chooses their own habits and logs them', async ({ page }) => {
+  await page.goto('/health');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Your habits' });
+  await sheet.getByLabel('New habit').fill('Stretching');
+  await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Remove Stretching' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Remove Skin' }).click();
+  await expect(sheet.getByRole('button', { name: 'Remove Skin' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Log Skin', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log Stretching', exact: true }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Remove Stretching entry', exact: true })).toBeVisible();
 });
 
 test('current routines are separate from daily entries and corrections open Companion without writes', async ({ page }) => {
@@ -145,9 +179,8 @@ for (const [width, height] of [[375, 812], [390, 844], [393, 852], [430, 932], [
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/health');
-    await expect(page.getByLabel('Wake Time')).toHaveValue('09:30');
-    await expect(page.getByRole('region', { name: 'Sleep' })).toContainText('7.5h');
-    await expect(page.getByRole('heading', { name: 'Recorded patterns' })).toBeVisible();
+    await expect(page.getByLabel('Woke up')).toHaveValue('09:30');
+    await expect(page.getByRole('region', { name: 'Sleep' })).toContainText('7 h 30 min');
     const log = page.getByRole('button', { name: 'Log Shower', exact: true });
     const bounds = await log.boundingBox();
     expect(bounds.height).toBeGreaterThanOrEqual(44);

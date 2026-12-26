@@ -175,7 +175,7 @@ for (const width of [390, 1024]) test(`shared record workspace polish ${width}`,
   for (const workspace of ['health', 'calendar', 'memos', 'finances']) {
     await page.goto(`/${workspace}`);
     await expect(page.locator('.lifeos-shell')).toHaveAttribute('data-workspace', workspace);
-    await expect(page.locator('.workspace-content h2').first()).toBeVisible();
+    await expect(page.locator('.workspace-content .record-page')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `docs/audits/lifeos-ui/screenshots/records-${workspace}-${width}.png` });
   }

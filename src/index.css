@@ -14,11 +14,6 @@
 .lifeos-shell:is([data-workspace='health'],[data-workspace='calendar'],[data-workspace='memos'],[data-workspace='finances']) .workspace-content form :is(input,select,textarea):not([type='checkbox']):not([type='radio']):not([type='range']) { background-color: var(--surface); border-color: #39414a; border-radius: 10px; }
 .lifeos-shell:is([data-workspace='health'],[data-workspace='calendar'],[data-workspace='memos'],[data-workspace='finances']) .workspace-content :is(input,select,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .lifeos-shell:is([data-workspace='health'],[data-workspace='calendar'],[data-workspace='memos'],[data-workspace='finances']) .workspace-content .primary-button { border-radius: 10px; }
-.health-workspace .health-field { border-radius: 10px; }
-.health-workspace .health-field:focus-within { border-color: var(--accent); }
-.command-surface .command-active { border-top-color: var(--accent); border-left: 3px solid var(--accent); background: var(--surface); }
-.command-surface .command-active-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.command-surface .command-quiet { color: var(--muted); }
 .companion-workspace .companion-send { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast,#0b0d10); }
 .companion-workspace .companion-send:disabled { border-color: var(--line); background: var(--surface); color: #8e98a6; }
 .companion-workspace .companion-thinking { border-color: var(--line); color: var(--muted); background: var(--surface); }
@@ -32,27 +27,7 @@
 .app-update-notice[data-has-resume='true'] { bottom: calc(160px + env(safe-area-inset-bottom)); }
 @media(min-width:768px) { .app-update-notice { bottom: 20px; } .app-update-notice[data-has-resume='true'] { bottom: 104px; } }
 
-.health-band { border-top: 1px solid rgb(255 255 255 / 0.1); padding-top: 20px; }
-.health-field { display: block; min-width: 0; padding: 8px 12px; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 4px; background: #141517; }
-.health-field:focus-within { border-color: #a4a9b0; }
-.health-habit { min-width: 0; padding: 16px 0; border-top: 1px solid rgb(255 255 255 / 0.07); }
-.health-summary > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 12px 0; border-bottom: 1px solid rgb(255 255 255 / 0.08); }
-.health-summary dt { font-size: 14px; color: #a1a1aa; }
-.health-summary dd { font-size: 24px; font-variant-numeric: tabular-nums; color: #f4f4f5; }
-.project-resume { display: flex; align-items: center; gap: 16px; padding: 16px; border-left: 2px solid #bdc3cc; background: #16191d; min-height: 64px; }
-.project-telemetry { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 0; }
-.project-telemetry dt { color: #a1a1aa; font-size: 12px; }
-.project-telemetry dd { margin-top: 4px; color: #e4e4e7; font-size: 16px; font-variant-numeric: tabular-nums; }
-.project-secondary { min-width: 0; border-top: 1px solid rgb(255 255 255 / 0.12); }
-.project-secondary > summary { cursor: pointer; min-height: 52px; padding: 16px 12px; font-size: 14px; font-weight: 600; }
-.project-secondary > .terminal-card { border-top: 0; }
-.project-dialog[open] { display: flex; }
-.project-dialog::backdrop { background: rgb(0 0 0 / 0.75); }
-.memo-dialog[open] { display: flex; }
-.memo-dialog::backdrop { background: rgb(0 0 0 / 0.75); }
-.calendar-dialog[open] { display: flex; }
 .action-detail-dialog[open] { display: flex; }
-.calendar-dialog::backdrop { background: rgb(0 0 0 / 0.75); }
 
 @layer base {
   :root {
@@ -110,17 +85,6 @@
 
 @layer components {
   .auth-entry { padding-top: max(32px, env(safe-area-inset-top)); padding-bottom: max(32px, env(safe-area-inset-bottom)); }
-  .command-surface { max-width: 1280px; min-width: 0; }
-  .command-intro { padding: 10px 0 30px; }
-  .command-active { border-top: 1px solid #66717e; border-bottom: 1px solid var(--line); background: #14191f; padding: 0 18px; margin-bottom: 28px; }
-  .command-active-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 94px; padding: 18px 0; }
-  .command-active-row + .command-active-row { border-top: 1px solid var(--line); }
-  .command-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .command-section { min-width: 0; border-top: 1px solid var(--line); margin-bottom: 28px; }
-  .command-record { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 14px 0; border-bottom: 1px solid #ffffff08; }
-  .command-record-time { flex-shrink: 0; width: 70px; text-align: left; color: #9faab7; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .command-quiet { border-top: 1px solid var(--line); padding: 26px 0 42px; font-size: 14px; }
-  @media (min-width: 1000px) { .command-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; } }
   .companion-workspace { display: flex; min-width: 0; height: calc(100dvh - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .has-training-dock .companion-workspace { height: calc(100dvh - 242px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .companion-context-dialog { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, 520px); max-width: 100%; height: 100dvh; max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); border: 0; border-left: 1px solid var(--line); background: var(--surface); color: var(--ink); }

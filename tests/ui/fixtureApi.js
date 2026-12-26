@@ -223,7 +223,7 @@ export const workoutTemplateExerciseApi = {
   },
 };
 export const healthLogApi = {
-  list: async () => JSON.parse(localStorage.getItem('qa-health') || '[]'),
+  list: async () => { await new Promise(resolve => setTimeout(resolve, Number(localStorage.getItem('qa-health-delay') || 0))); return JSON.parse(localStorage.getItem('qa-health') || '[]'); },
   getByDate: async (date) => (await healthLogApi.list()).find((row) => row.logged_on === date) ?? null,
   create: async (payload) => {
     if (localStorage.getItem('qa-health-fail')) throw new Error('Health changes were not saved.');
@@ -285,6 +285,57 @@ export const calendarEventApi = {
   delete: async (id) => {
     checkNetwork(); if (localStorage.getItem('qa-calendar-fail')) throw new Error('Calendar changes were not saved.');
     localStorage.setItem('qa-calendar', JSON.stringify((await calendarEventApi.list()).filter((row) => row.id !== id)));
+  },
+};
+// The same rules as the database: rows are written ahead, one per date.
+const seriesDates = (frequency, start, until) => {
+  const days = [], step = { daily: 1, weekdays: 1, weekly: 7, biweekly: 14 }[frequency], base = new Date(`${start}T12:00:00Z`);
+  for (let n = 1; n < 400; n++) {
+    const day = new Date(base);
+    if (step) day.setUTCDate(base.getUTCDate() + n * step);
+    else { day.setUTCDate(1); day.setUTCMonth(base.getUTCMonth() + n * (frequency === 'yearly' ? 12 : 1)); day.setUTCDate(Math.min(base.getUTCDate(), new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate())); }
+    const value = day.toISOString().slice(0, 10);
+    if (value > until) break;
+    if (frequency !== 'weekdays' || ![0, 6].includes(day.getUTCDay())) days.push(value);
+  }
+  return days;
+};
+const calendarRows = () => JSON.parse(localStorage.getItem('qa-calendar') || '[]');
+const calendarGuard = () => { checkNetwork(); if (localStorage.getItem('qa-calendar-fail')) throw new Error('Calendar changes were not saved.'); };
+export const calendarSeriesApi = {
+  async repeat(id, frequency, until) {
+    calendarGuard();
+    const rows = calendarRows(), event = rows.find(row => row.id === id);
+    if (event.series_id) return event.series_id;
+    event.series_id = crypto.randomUUID();
+    const end = until || new Date(Date.now() + 366 * 86400000).toISOString().slice(0, 10);
+    localStorage.setItem('qa-calendar', JSON.stringify([...rows, ...seriesDates(frequency, event.event_date, end).map(event_date => ({ ...event, id: crypto.randomUUID(), event_date, status: 'planned' }))]));
+    return event.series_id;
+  },
+  async update(id, patch) {
+    calendarGuard();
+    const rows = calendarRows(), event = rows.find(row => row.id === id), { title, start_time, end_time, category, location, notes } = patch;
+    localStorage.setItem('qa-calendar', JSON.stringify(rows.map(row => row.series_id === event.series_id && row.event_date >= event.event_date ? { ...row, title, start_time, end_time, category, location, notes } : row)));
+  },
+  async end(id) {
+    calendarGuard();
+    const rows = calendarRows(), event = rows.find(row => row.id === id);
+    if (event) localStorage.setItem('qa-calendar', JSON.stringify(rows.filter(row => row.series_id !== event.series_id || row.event_date < event.event_date).map(row => row.series_id === event.series_id ? { ...row, series_id: null } : row)));
+  },
+  extend: async () => 0,
+};
+export const personalSettingsApi = {
+  read: async () => { checkNetwork(); if (localStorage.getItem('qa-personal-fail')) throw new Error('Unavailable'); return JSON.parse(localStorage.getItem(`qa-personal:${user().id}`) || '{"monthly_budget":null,"habits":null}'); },
+  save: async (userId, patch) => {
+    checkNetwork(); if (localStorage.getItem('qa-personal-fail')) throw new Error('Your choices were not saved.');
+    const next = { ...await personalSettingsApi.read(), ...patch }; localStorage.setItem(`qa-personal:${userId}`, JSON.stringify(next)); return next;
+  },
+};
+export const searchApi = {
+  async find(text) {
+    checkNetwork();
+    const match = (key, field) => JSON.parse(localStorage.getItem(key) || '[]').filter(row => row[field].toLowerCase().includes(text.toLowerCase())).slice(0, 8);
+    return { events: match('qa-calendar', 'title'), memos: match('qa-memos', 'title'), expenses: match('qa-expenses', 'vendor') };
   },
 };
 const checkMemoFailure = () => { checkNetwork(); if (localStorage.getItem('qa-memo-fail')) throw new Error('Memo changes were not saved.'); };

@@ -10,6 +10,7 @@ const canonicalPaths = {
   workout: '/workout',
   finances: '/finances',
   assistant: '/assistant',
+  recap: '/recap',
 };
 const validTabIds = new Set(Object.keys(canonicalPaths));
 
@@ -30,6 +31,7 @@ const pathAliases = {
   '/money': 'finances',
   '/assistant': 'assistant',
   '/ai': 'assistant',
+  '/recap': 'recap',
 };
 
 export function isValidTabId(tabId) {

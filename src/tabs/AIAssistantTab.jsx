@@ -21,6 +21,7 @@ import { CompanionState } from '../components/CompanionState';
 import { Panel, PanelHeader, Tag } from '../components/ui';
 import { useLifeOS } from '../context/LifeOSContext';
 import { sendLifeOSAiMessage } from '../services/aiApi';
+import { keepCompanionDraft, readCompanionDraft } from '../utils/companionDraft';
 import { addDays, localDate } from '../utils/date';
 import '../styles/companion.css';
 
@@ -57,8 +58,11 @@ export function AIAssistantTab() {
     startNewAiChatDraft,
     selectAiChatThread,
     updateAiMemory,
+    authUser,
   } = useLifeOS();
-  const [aiInput, setAiInput] = useState('');
+  // Kept while the app is open, so a half-written message survives a look at another screen.
+  const [aiInput, setAiInput] = useState(() => readCompanionDraft(authUser?.id));
+  useEffect(() => { keepCompanionDraft(authUser?.id, aiInput); }, [authUser?.id, aiInput]);
   const [contextOpen, setContextOpen] = useState(false);
   const [contextMounted, setContextMounted] = useState(false);
   const contextDialogRef = useRef(null);
@@ -295,6 +299,7 @@ export function AIAssistantTab() {
     } catch (error) {
       setPendingMessages((prev) => prev.filter((item) => item.client_request_id !== clientRequestId));
       setAiInput(message);
+      keepCompanionDraft(authUser?.id, message);
       setLastFailedMessage({ message, threadId, clientRequestId });
       setAiError({
         message: error.message || 'LifeOS Brain failed.',
@@ -1002,7 +1007,7 @@ function VaultDetailModal({ document, busy, error, returnFocus, onClose, onArchi
 function AssistantError({ error, onRetry }) {
   return (
     <div className="rounded-md border border-red-400/20 bg-red-400/[0.06] p-3" data-testid="brain-error" role="alert">
-      <p className="text-sm font-medium text-red-200">{error.message}</p>
+      <p className="text-sm font-medium text-red-200">{t(error.message)}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {error.providerStatus ? <Tag tone="amber">{t("Provider: ")}{error.providerStatus}</Tag> : null}
         {error.requestId ? <Tag tone="zinc">{t("Request: ")}{error.requestId}</Tag> : null}

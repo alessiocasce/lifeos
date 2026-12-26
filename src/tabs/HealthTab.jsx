@@ -1,20 +1,17 @@
-import { getLocale, formatDate } from '../i18n';
-import { t } from '../i18n';
-import { Ban, Check, Coffee, Loader2, Minus, Moon, Plus, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLifeOS } from '../context/LifeOSContext';
-import { Panel, PanelHeader, Tag } from '../components/ui';
 import { HealthRoutineState } from '../components/HealthRoutineState';
-import { localDate, localTime } from '../utils/date';
+import { Failed, Field, RecordRow, Stepper } from '../components/Records';
+import { useLifeOS } from '../context/LifeOSContext';
 import { useLocalDay } from '../hooks/useLocalDay';
-import {
-  HEALTH_HABITS,
-  buildHabitUpdate,
-  formatHabitTimes,
-  getHabitEntry,
-  normalizeHygieneObject,
-} from '../utils/habits';
+import { t } from '../i18n';
+import { addDays, localDate, localTime } from '../utils/date';
+import { formatDay, formatDuration, formatWeekday } from '../utils/format';
+import { buildHabitUpdate, chosenHabits, formatHabitTimes, getHabitEntry, HEALTH_HABITS, normalizeHygieneObject } from '../utils/habits';
+import { openSheet } from '../utils/recordSheet';
 
+// How many days the health list loads at once.
+const LIST_SIZE = 30;
 
 const defaultHygiene = Object.fromEntries(HEALTH_HABITS.map((habit) => [habit.id, { count: 0, times: [] }]));
 
@@ -32,17 +29,9 @@ const emptyForm = {
 export function HealthTab() {
   const today = useLocalDay();
   const priorDay = useRef(today);
-  const { healthLogs, healthLogsError, healthLogsStatus, saveHealthLog } = useLifeOS();
+  const { healthLogs, healthLogsError, healthLogsStatus, personal, readHealthLog, reloadHealthLogs, saveHealthLog } = useLifeOS();
   const sortedLogs = useMemo(() => sortLogs(healthLogs), [healthLogs]);
   const todaysLog = sortedLogs.find((log) => log.logged_on === today) ?? null;
-  const visibleLogs = useMemo(() => {
-    const todayFirst = todaysLog ? [todaysLog, ...sortedLogs.filter((log) => log.id !== todaysLog.id)] : sortedLogs;
-    return todayFirst.slice(0, 7);
-  }, [sortedLogs, todaysLog]);
-  const summary = useMemo(() => summarizeLogs(visibleLogs), [visibleLogs]);
-  const historyInitialLoading = healthLogsStatus === 'loading' && visibleLogs.length === 0;
-  const historyResolved = ['ready', 'error', 'not-configured', 'no-session'].includes(healthLogsStatus);
-
   const [form, setForm] = useState(() => formFromLog(todaysLog));
   const formRef = useRef(form);
   const selectedDateRef = useRef(form.logged_on);
@@ -64,8 +53,22 @@ export function HealthTab() {
     () => sortedLogs.find((log) => log.logged_on === form.logged_on) ?? null,
     [form.logged_on, sortedLogs],
   );
-  const selectedIsToday = form.logged_on === today;
-  const panelTitle = selectedIsToday ? 'Today Check-In' : 'Selected Date';
+  const day = form.logged_on, selectedIsToday = day === today;
+  // Counting before the saved day is known could overwrite it, so the controls wait for it.
+  const listed = healthLogsStatus === 'ready' || healthLogs.length > 0;
+  const older = listed && sortedLogs.length >= LIST_SIZE && day < sortedLogs.at(-1).logged_on;
+  const [olderDay, setOlderDay] = useState({ day: '', failed: false });
+  const loaded = listed && (!older || olderDay.day === day && !olderDay.failed);
+  const readOlder = () => {
+    let active = true;
+    if (older && olderDay.day !== day || olderDay.failed) readHealthLog(day).then((log) => {
+      if (!active) return;
+      if (log && !Object.keys(dirtyVersionsRef.current).length) replaceForm(formFromLog(log));
+      setOlderDay({ day, failed: false });
+    }, () => { if (active) setOlderDay({ day, failed: true }); });
+    return () => { active = false; };
+  };
+  useEffect(readOlder, [older, day]);
 
   useEffect(() => {
     if (!selectedLog || selectedDateRef.current !== selectedLog.logged_on) return;
@@ -167,274 +170,94 @@ export function HealthTab() {
       });
   };
 
-  return (
-    <div className="health-workspace grid min-w-0 grid-cols-12 gap-x-8 gap-y-6 pb-[calc(env(safe-area-inset-bottom)+16px)]">
-      <Panel className="col-span-12 xl:col-span-8">
-        <PanelHeader eyebrow={t("Health")} title={panelTitle} right={<AutosaveStatus saveState={saveState} sourceStatus={healthLogsStatus} />} />
-        <div className="grid gap-6 px-3 pb-5">
-          <div className="max-w-64"><HealthField label={t("Date")} type="date" value={form.logged_on} onChange={updateLoggedOn} /></div>
-          <section aria-label={t("Sleep")} className="health-band">
-            <div className="mb-4 flex items-center gap-2">
-              <Moon size={17} className="text-zinc-400" />
-              <h3 className="text-sm font-semibold text-zinc-200">{t("Sleep")}</h3>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <HealthField
-                label={t("Wake Time")}
-                helper="Used for this selected day."
-                type="time"
-                value={form.wake_time}
-                onChange={(value) => updateField('wake_time', value)}
-                onCommit={() => commitField('wake_time')}
-              />
-              <HealthField
-                label={t("Sleep Start")}
-                helper="Used for the following morning."
-                type="time"
-                value={form.sleep_start}
-                onChange={(value) => updateField('sleep_start', value)}
-                onCommit={() => commitField('sleep_start')}
-              />
-              <CalculatedSleepHours value={form.sleep_hours} />
-            </div>
-          </section>
+  const habits = chosenHabits(personal.habits), nameOf = (habit) => habit.own ? habit.label : t(habit.label);
+  const hours = form.sleep_hours === '' ? null : Number(form.sleep_hours);
+  const history = sortedLogs.filter((log) => log.logged_on <= today && log.logged_on !== day && describe(log, habits, nameOf)).slice(0, 7);
+  const problem = formError || healthLogsError;
+  return <div className="record-page">
+    <Stepper label={t('Day')} previous={t('Previous day')} next={t('Next day')} nextDisabled={day >= today} onPrevious={() => updateLoggedOn(addDays(day, -1))} onNext={() => updateLoggedOn(addDays(day, 1))}>
+      <strong>{formatDay(day, { today, weekday: 'long', month: 'long' })}</strong>
+      <input type="date" aria-label={t('Date')} max={today} value={day} onChange={(event) => { if (event.target.value <= today) updateLoggedOn(event.target.value); }} />
+    </Stepper>
+    {problem ? <Failed message={t(problem)} onRetry={healthLogsError ? reloadHealthLogs : undefined} /> : null}
+    {older && olderDay.failed ? <Failed message={t('This day could not be read.')} onRetry={readOlder} /> : null}
 
-          <section aria-label={t("Daily counters")} className="grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
-            <Stepper label={t("Coffee")} value={form.coffee} icon={Coffee} tone="amber" onStep={(delta) => stepField('coffee', delta, 0, 20)} />
-            <Stepper label={t("ADC")} value={form.adc} icon={Ban} tone="red" onStep={(delta) => stepField('adc', delta, 0, 50)} />
-          </section>
+    <section aria-label={t('Daily habits')} className="record-section grid gap-3">
+      <div className="record-heading"><h2>{t('Habits')}</h2><p className="save-state" role="status">{saveState === 'saving' ? t('Saving...') : saveState === 'saved' ? t('Saved') : !loaded && !problem && !olderDay.failed ? t('Loading…') : ''}</p><button type="button" className="text-button" onClick={() => openSheet('habits')}>{t('Edit')}</button></div>
+      <div className="record-list">
+        {habits.map((habit) => <HabitRow key={habit.id} name={nameOf(habit)} entry={getHabitEntry(form.hygiene, habit.id)} blocked={!loaded} onStep={(delta) => stepHabit(habit.id, delta)} />)}
+        <CountRow label={t('Coffee')} value={form.coffee} blocked={!loaded} onStep={(delta) => stepField('coffee', delta, 0, 20)} />
+        <CountRow label={t('ADC')} value={form.adc} blocked={!loaded} onStep={(delta) => stepField('adc', delta, 0, 50)} />
+      </div>
+    </section>
 
-          <section aria-label={t("Daily habits")} className="health-band">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ShieldCheck size={17} className="text-zinc-400" />
-                <h3 className="text-sm font-semibold text-zinc-200">{t("Daily habits")}</h3>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-4">
-              {HEALTH_HABITS.map((habit) => (
-                <HabitTracker
-                  key={habit.id}
-                  habit={habit}
-                  entry={getHabitEntry(form.hygiene, habit.id)}
-                  onStep={(delta) => stepHabit(habit.id, delta)}
-                />
-              ))}
-            </div>
-          </section>
-
-          {selectedIsToday ? <HealthRoutineState /> : null}
-
-          <HealthField
-            label={t("Notes")}
-            value={form.notes}
-            placeholder={t("Optional context")}
-            onChange={(value) => updateField('notes', value)}
-            onCommit={() => commitField('notes')}
-          />
-
-          {formError || healthLogsError ? <p role="alert" className="text-sm text-red-300">{formError || healthLogsError}</p> : null}
+    <section aria-label={t('Sleep')} className="record-section grid gap-3">
+      <div className="record-heading"><h2>{t('Sleep')}</h2></div>
+      <div className="record-list"><div className="sleep-card">
+        <div className="form-pair">
+          <Field label={t('Woke up')}><input type="time" disabled={!loaded} value={form.wake_time} onChange={(event) => updateField('wake_time', event.target.value)} onBlur={() => commitField('wake_time')} onKeyDown={leaveOnEnter} /></Field>
+          <Field label={t('Went to sleep')}><input type="time" disabled={!loaded} value={form.sleep_start} onChange={(event) => updateField('sleep_start', event.target.value)} onBlur={() => commitField('sleep_start')} onKeyDown={leaveOnEnter} /></Field>
         </div>
-      </Panel>
+        {hours > 0 ? <p className="sleep-total">{formatDuration(hours * 60)}</p> : null}
+        <p className="record-quiet pb-0">{t('Sleep is counted from the evening before to this morning.')}</p>
+        <SleepTrend logs={healthLogs} day={day} today={today} hours={hours} onChoose={updateLoggedOn} />
+      </div></div>
+    </section>
 
-      {visibleLogs.length > 0 ? <Panel className="col-span-12 xl:col-span-4">
-        <PanelHeader eyebrow={t("{v0} recent logs", { v0: visibleLogs.length })} title={t("Recorded patterns")} />
-        <div className="px-3 pb-5">
-          <dl className="health-summary">
-            <div><dt>{t("Average sleep")}</dt><dd>{formatSummary(summary.avgSleep, 'h')}</dd></div>
-            <div><dt>{t("Coffee")}</dt><dd>{summary.totalCoffee}</dd></div>
-            <div><dt>{t("ADC")}</dt><dd>{summary.totalAdc}</dd></div>
-          </dl>
-          <div className="mt-6 border-t border-white/10 pt-4">
-            <p className="mb-3 text-xs text-zinc-400">{t("Habit entries")}</p>
-            <div className="grid grid-cols-3 gap-2 text-sm">
-              {summary.habits.counts.map((habit) => (
-                <div key={habit.id} className="min-w-0">
-                  <p className="truncate text-zinc-500">{t(habit.label)}</p>
-                  <p className="data-text mt-1 text-lg font-semibold text-zinc-200">{habit.total}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Panel> : null}
-
-      <Panel className="col-span-12">
-        <PanelHeader title={t("Recent history")} />
-        <div className="grid px-3 pb-3">
-          {historyInitialLoading ? (
-            <LoadingRow label={t("Loading health logs")} />
-          ) : visibleLogs.length ? (
-            visibleLogs.map((log) => <HistoryRow key={log.id} log={log} current={log.logged_on === today} />)
-          ) : historyResolved ? (
-            <div className="rounded-md border border-white/5 bg-black/25 p-3 text-sm text-zinc-500">{t("No persisted health logs yet. Change a field to start today's history.")}</div>
-          ) : (
-            <LoadingRow label={t("Health history pending")} />
-          )}
-        </div>
-      </Panel>
-    </div>
-  );
+    <Field label={t('Notes')}><textarea rows={2} disabled={!loaded} value={form.notes} onChange={(event) => updateField('notes', event.target.value)} onBlur={() => commitField('notes')} /></Field>
+    {selectedIsToday ? <HealthRoutineState /> : null}
+    {history.length ? <section aria-label={t('Recent days')} className="record-section grid gap-3"><div className="record-heading"><h2>{t('Recent days')}</h2></div>
+      <div className="record-list">{history.map((log) => <RecordRow key={log.id} title={formatDay(log.logged_on, { today, weekday: 'long' })} detail={describe(log, habits, nameOf)} onOpen={() => { updateLoggedOn(log.logged_on); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />)}</div></section> : null}
+  </div>;
 }
 
-function HealthField({ helper, inputMode, label, onChange, onCommit, placeholder = '', suffix, type = 'text', value }) {
-  return (
-    <label className="health-field">
-      <span className="text-xs text-zinc-400">{label}</span>
-      <div className="mt-1 flex items-center gap-1">
-        <input
-          type={type}
-          inputMode={inputMode}
-          value={value}
-          placeholder={placeholder}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={onCommit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && onCommit) event.currentTarget.blur();
-          }}
-          className={`${type === 'text' ? '' : 'data-text'} min-h-11 min-w-0 w-full flex-1 bg-transparent text-base font-semibold text-zinc-100 outline-none placeholder:text-zinc-500`}
-        />
-        {suffix ? <span className="data-text text-xs text-zinc-500">{suffix}</span> : null}
-      </div>
-      {helper ? <span className="mt-1 block text-xs leading-4 text-zinc-500">{helper}</span> : null}
-    </label>
-  );
+const leaveOnEnter = (event) => { if (event.key === 'Enter') event.currentTarget.blur(); };
+
+function HabitRow({ name, entry, blocked, onStep }) {
+  const done = entry.count > 0;
+  return <article className="count-row record-row" data-blocked={blocked}>
+    <button type="button" className="record-open" aria-label={t('Log {v0}', { v0: name })} disabled={blocked} onClick={() => onStep(1)}>
+      <span className="count-mark" data-on={done}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.7 3.6 7.3-8" /></svg></span>
+      <span className="record-main"><strong>{name}</strong>{entry.times.length ? <span className="record-detail">{formatHabitTimes(entry.times)}</span> : null}</span>
+      {entry.count > 1 ? <span className="record-side">×{entry.count}</span> : null}
+    </button>
+    {done ? <button type="button" className="round-button" aria-label={t('Remove {v0} entry', { v0: name })} title={t('Remove {v0} entry', { v0: name })} disabled={blocked} onClick={() => onStep(-1)}><Minus size={18} /></button> : null}
+  </article>;
 }
 
-function CalculatedSleepHours({ value }) {
-  return (
-    <div className="col-span-2 px-3 py-2 sm:col-span-1">
-      <span className="text-xs text-zinc-400">{t("Sleep Hours")}</span>
-      <p className="data-text my-2 text-3xl font-semibold text-zinc-100">{value === '' ? '--' : t("{v0}h", { v0: value })}</p>
-      <p className="text-xs leading-4 text-zinc-500">{t("Previous day's sleep start + this day's wake time")}</p>
-    </div>
-  );
+function CountRow({ label, value, blocked, onStep }) {
+  const count = parseInteger(value);
+  return <div className="count-row record-row" data-blocked={blocked} role="group" aria-label={label}><span className="count-label">{label}</span>
+    <button type="button" className="round-button" aria-label={t('Decrease {v0}', { v0: label })} disabled={blocked || !count} onClick={() => onStep(-1)}><Minus size={18} /></button>
+    <output aria-live="polite">{count}</output>
+    <button type="button" className="round-button" aria-label={t('Increase {v0}', { v0: label })} disabled={blocked} onClick={() => onStep(1)}><Plus size={18} /></button></div>;
 }
 
-function Stepper({ icon: Icon, label, onStep, tone, value }) {
-  const tones = {
-    cyan: {
-      icon: 'text-cyan-300',
-      value: 'text-cyan-300',
-      button: 'border-cyan-400/20 bg-cyan-400/10 text-cyan-300',
-    },
-    amber: {
-      icon: 'text-amber-300',
-      value: 'text-amber-300',
-      button: 'border-amber-400/20 bg-amber-400/10 text-amber-300',
-    },
-    red: {
-      icon: 'text-red-300',
-      value: 'text-red-300',
-      button: 'border-red-400/20 bg-red-400/10 text-red-300',
-    },
-  };
-  const currentTone = tones[tone] ?? tones.cyan;
-
-  return (
-    <div className="min-w-0 py-1">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-zinc-300">
-          <Icon size={15} className={currentTone.icon} />
-          <span className="truncate">{label}</span>
-        </div>
-        <span className={`data-text text-2xl font-black ${currentTone.value}`}>{value || 0}</span>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" aria-label={t("Decrease {v0}", { v0: label })} title={t("Decrease {v0}", { v0: label })} onClick={() => onStep(-1)} className="grid h-11 place-items-center rounded border border-white/10 bg-[#121212] text-zinc-300">
-          <Minus size={15} />
-        </button>
-        <button type="button" aria-label={t("Increase {v0}", { v0: label })} title={t("Increase {v0}", { v0: label })} onClick={() => onStep(1)} className={`grid h-11 place-items-center rounded border ${currentTone.button}`}>
-          <Plus size={15} />
-        </button>
-      </div>
-    </div>
-  );
+// The seven days up to the chosen one, or up to today while it is among them. Tap a bar to open that day.
+function SleepTrend({ logs, day, today, hours, onChoose }) {
+  const last = day > addDays(today, -7) ? today : day;
+  const days = Array.from({ length: 7 }, (_, index) => addDays(last, index - 6)).map((value) => {
+    const saved = logs.find((log) => log.logged_on === value)?.sleep_hours;
+    const slept = value === day ? hours : saved === null || saved === undefined || saved === '' ? null : Number(saved);
+    return { value, slept: slept > 0 ? slept : null };
+  });
+  const known = days.filter((item) => item.slept);
+  if (known.length < 2) return null;
+  const top = Math.max(8, ...known.map((item) => item.slept)), average = known.reduce((sum, item) => sum + item.slept, 0) / known.length;
+  return <div className="sleep-trend" role="group" aria-label={t('Sleep over seven days')}>
+    <p>{t('{duration} on average over {count} nights', { duration: formatDuration(average * 60), count: known.length })}</p>
+    <div className="sleep-bars">{days.map(({ value, slept }) => <button key={value} type="button" aria-pressed={value === day} data-empty={!slept} aria-label={`${formatDay(value, { today, weekday: 'long' })}: ${slept ? formatDuration(slept * 60) : t('not recorded')}`} onClick={() => onChoose(value)}>
+      <small>{slept ? clock(slept) : ''}</small><i style={{ height: slept ? `${slept / top * 100}%` : 2 }} /><span>{formatWeekday(value, 'narrow')}</span></button>)}</div>
+  </div>;
 }
+const clock = (hours) => { const minutes = Math.round(hours * 60); return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`; };
 
-function HabitTracker({ habit, entry, onStep }) {
-  const times = formatHabitTimes(entry.times);
-  return (
-    <div className="health-habit">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-sm text-zinc-200">{t(habit.label)}</span>
-        <span className={`data-text text-xl font-semibold ${entry.count ? 'text-emerald-300' : 'text-zinc-400'}`}>{entry.count}</span>
-      </div>
-      <p className={`data-text mb-3 min-h-4 text-xs ${entry.count ? 'text-zinc-300' : 'text-zinc-500'}`}>
-        {entry.count ? t("{v0} logged{v1}", { v0: entry.count, v1: times ? ` | ${times}` : '' }) : t("Not logged")}
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" aria-label={t("Remove {v0} entry", { v0: habit.label })} title={t("Remove {v0} entry", { v0: habit.label })} onClick={() => onStep(-1)} className="grid h-11 place-items-center rounded border border-white/10 bg-black/25 text-zinc-400">
-          <Minus size={14} />
-        </button>
-        <button type="button" aria-label={t("Log {v0}", { v0: habit.label })} title={t("Log {v0}", { v0: habit.label })} onClick={() => onStep(1)} className="grid h-11 place-items-center rounded border border-white/20 bg-white/[0.06] text-zinc-100">
-          <Plus size={14} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function HistoryRow({ current, log }) {
-  const hygiene = normalizeHygieneObject(log.hygiene);
-  return (
-    <div className="grid gap-3 border-t border-white/10 py-4 sm:grid-cols-[160px_1fr] sm:items-center">
-      <div>
-        <div className="flex items-center gap-2">
-          <p className="data-text whitespace-nowrap text-sm font-bold text-zinc-100">{log.logged_on}</p>
-          {current ? <Tag tone="cyan">{t("TODAY")}</Tag> : null}
-        </div>
-        <p className="data-text text-[10px] text-zinc-500">{t("updated ")}{formatShortDate(log.updated_at)}</p>
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <HistoryMetric icon={Moon} label={t("Sleep")} value={`${formatNumber(log.sleep_hours)}h`} tone="text-cyan-300" />
-        <HistoryMetric icon={Coffee} label={t("Coffee")} value={String(log.coffee ?? 0)} tone="text-amber-300" />
-        <HistoryMetric icon={Ban} label={t("ADC")} value={String(log.adc ?? 0)} tone="text-red-300" />
-        <div className="col-span-2 min-w-0 px-2 py-1 sm:col-span-3">
-          <p className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-zinc-500">
-            <ShieldCheck size={11} />{t("Habits")}</p>
-          <p className="data-text mt-0.5 text-xs font-semibold leading-5 text-emerald-300">{formatHabitBreakdown(hygiene)}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function HistoryMetric({ icon: Icon, label, tone, value }) {
-  return (
-    <div className="min-w-0 px-2 py-1">
-      <p className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-zinc-500">
-        {Icon ? <Icon size={11} /> : null}
-        {label}
-      </p>
-      <p className={`data-text truncate text-sm font-semibold ${tone}`}>{value}</p>
-    </div>
-  );
-}
-
-function LoadingRow({ label }) {
-  return (
-    <div className="flex items-center gap-2 rounded-md border border-white/5 bg-black/25 p-3 data-text text-[11px] text-zinc-500">
-      <Loader2 size={15} className="animate-spin text-cyan-300" />
-      {label}
-    </div>
-  );
-}
-
-function AutosaveStatus({ saveState, sourceStatus }) {
-  if (saveState === 'saving') {
-    return <span className="data-text flex items-center gap-1 text-[10px] text-cyan-300"><Loader2 size={12} className="animate-spin" />{t("Saving...")}</span>;
-  }
-  if (saveState === 'saved') {
-    return <span className="data-text flex items-center gap-1 text-[10px] text-emerald-300"><Check size={12} />{t("Saved")}</span>;
-  }
-  if (saveState === 'dirty') {
-    return <span className="data-text text-[10px] text-amber-300">{t("Unsaved changes")}</span>;
-  }
-  if (saveState === 'error' || sourceStatus === 'error') {
-    return <span className="data-text flex items-center gap-1 text-[10px] text-red-300"><TriangleAlert size={12} />{t("Failed to save")}</span>;
-  }
-  return <span className="data-text text-[10px] text-zinc-600">{t("Autosave")}</span>;
+// What a past day holds, in one line. A day with nothing recorded is left out.
+function describe(log, habits, nameOf) {
+  const known = [...new Map([...HEALTH_HABITS, ...habits].map((habit) => [habit.id, habit])).values()];
+  return [Number(log.sleep_hours) > 0 ? t('{duration} of sleep', { duration: formatDuration(Number(log.sleep_hours) * 60) }) : '',
+    ...known.map((habit) => { const { count } = getHabitEntry(log.hygiene, habit.id); return count ? `${nameOf(habit)}${count > 1 ? ` ×${count}` : ''}` : ''; }),
+    parseInteger(log.coffee) ? `${t('Coffee')} ×${log.coffee}` : '', parseInteger(log.adc) ? `${t('ADC')} ×${log.adc}` : '', log.notes?.trim()].filter(Boolean).join(', ');
 }
 
 function formFromLog(log) {
@@ -479,54 +302,8 @@ function normalizeAutosaveValue(field, value) {
   return value;
 }
 
-function summarizeLogs(logs) {
-  const normalized = logs.map((log) => ({ ...log, hygiene: normalizeHygieneObject(log.hygiene) }));
-  return {
-    avgSleep: average(normalized.map((log) => optionalLogNumber(log.sleep_hours)).filter(Number.isFinite)),
-    totalCoffee: normalized.reduce((total, log) => total + (parseOptionalInteger(log.coffee) ?? 0), 0),
-    totalAdc: normalized.reduce((total, log) => total + (parseOptionalInteger(log.adc) ?? 0), 0),
-    habits: summarizeHabits(normalized),
-  };
-}
-
-function summarizeHabits(logs) {
-  return {
-    counts: HEALTH_HABITS.map((habit) => ({
-      id: habit.id,
-      label: habit.label,
-      total: logs.reduce((sum, log) => sum + getHabitEntry(log.hygiene, habit.id).count, 0),
-    })),
-  };
-}
-
-function formatHabitBreakdown(items = []) {
-  return HEALTH_HABITS
-    .map((habit) => {
-      const entry = getHabitEntry(items, habit.id);
-      const times = formatHabitTimes(entry.times);
-      return `${habit.label} ${entry.count}${times ? ` (${times})` : ''}`;
-    })
-    .join(' / ');
-}
-
-function average(values) {
-  if (!values.length) return null;
-  return values.reduce((total, value) => total + value, 0) / values.length;
-}
-
 function sortLogs(logs) {
   return logs.slice().sort((a, b) => new Date(b.logged_on) - new Date(a.logged_on));
-}
-
-function parseDecimal(value) {
-  const normalized = String(value ?? '').replace(',', '.');
-  return Number(normalized);
-}
-
-function parseOptionalDecimal(value) {
-  const trimmed = String(value ?? '').trim();
-  if (!trimmed) return null;
-  return parseDecimal(trimmed);
 }
 
 function parseOptionalInteger(value) {
@@ -539,11 +316,6 @@ function parseOptionalInteger(value) {
 function parseInteger(value) {
   const parsed = parseOptionalInteger(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function optionalLogNumber(value) {
-  if (value === null || value === undefined || value === '') return NaN;
-  return Number(value);
 }
 
 function isValidDate(value) {
@@ -564,21 +336,4 @@ function isValidTime(value) {
 
 function stringValue(value) {
   return value === null || value === undefined ? '' : String(value);
-}
-
-function formatNumber(value) {
-  if (value === null || value === undefined || value === '') return '--';
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return '--';
-  return Number.isInteger(numeric) ? String(numeric) : numeric.toFixed(1);
-}
-
-function formatSummary(value, suffix) {
-  if (!Number.isFinite(value)) return '--';
-  return `${value.toFixed(1)}${suffix}`;
-}
-
-function formatShortDate(value) {
-  if (!value) return '--';
-  return new Date(value).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' });
 }

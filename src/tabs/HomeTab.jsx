@@ -1,108 +1,93 @@
-import { getLocale, formatDate } from '../i18n';
-import { t } from '../i18n';
-import { ArrowUpRight, Bell, CalendarDays, Dumbbell, MessageSquare, Moon, Target } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Dumbbell, MessageSquare, Target } from 'lucide-react';
 import { useEffect } from 'react';
+import { CheckCircle, RecordRow } from '../components/Records';
 import { useLifeOS } from '../context/LifeOSContext';
 import { useLocalDay } from '../hooks/useLocalDay';
-import { addDays, localDate, localTime } from '../utils/date';
-import { HEALTH_HABITS, getHabitEntry } from '../utils/habits';
+import { useMemoCheck } from '../hooks/useMemoCheck';
+import { t } from '../i18n';
+import { addDays, localTime } from '../utils/date';
+import { formatDay, formatDuration, formatFullDay, memoWhen, shortTime } from '../utils/format';
+import { chosenHabits, getHabitEntry } from '../utils/habits';
+import { nextWorkout } from '../utils/nextWorkout';
+import { plural } from '../utils/plural';
+import { mondayOf, projectMinutes } from '../utils/recap';
+import { statusLabel } from '../utils/recordLabels';
+import { openSheet } from '../utils/recordSheet';
+
+const SHOWN = 5;
+const byTime = (a, b) => String(a.start_time || '').localeCompare(String(b.start_time || ''));
 
 export function HomeTab() {
   const {
-    activeWorkoutSession, calendarEvents, calendarEventsStatus, healthLogs,
-    loadCalendarRange, memos, memosStatus, projects, projectSessions,
-    setActiveTab, setActiveWorkoutId, workoutSessions,
+    activeWorkoutSession, calendarEvents, calendarEventsStatus, healthLogs, loadCalendarRange, memos, memosStatus, personal, projects, projectSessions,
+    setActiveTab, setActiveWorkoutId, workoutSessions, workoutSessionsStatus, workoutTemplates,
   } = useLifeOS();
-  const today = useLocalDay();
-  const tomorrow = addDays(today, 1);
-  useEffect(() => { loadCalendarRange(today, tomorrow); }, [loadCalendarRange, today, tomorrow]);
-  const events = calendarEvents.filter((event) => event.event_date === today && event.status !== 'cancelled')
-    .sort((a, b) => String(a.start_time || '99:99').localeCompare(String(b.start_time || '99:99')));
-  const tomorrowEvents = calendarEvents.filter((event) => event.event_date === tomorrow && event.status !== 'cancelled')
-    .sort((a, b) => String(a.start_time || '99:99').localeCompare(String(b.start_time || '99:99')));
-  const dueMemos = memos.filter((memo) => memo.status === 'open' && memo.memo_date && memo.memo_date <= today)
-    .sort((a, b) => String(a.memo_date).localeCompare(String(b.memo_date)) || String(a.memo_time || '99:99').localeCompare(String(b.memo_time || '99:99')));
-  const liveWorkout = activeWorkoutSession && !activeWorkoutSession.ended_at ? activeWorkoutSession : workoutSessions.find((session) => !session.ended_at);
-  const activeProjectSession = projectSessions.find((session) => !session.ended_at);
-  const project = projects.find((item) => item.id === activeProjectSession?.project_id);
-  const health = healthLogs.find((log) => log.logged_on === today);
-  const sleep = health?.sleep_hours;
-  const hasSleep = sleep !== null && sleep !== undefined && sleep !== '' && Number.isFinite(Number(sleep));
-  const habits = HEALTH_HABITS.map((habit) => ({ ...habit, entry: getHabitEntry(health?.hygiene, habit.id) })).filter((habit) => habit.entry.count > 0);
-  const completedWorkouts = workoutSessions.filter((session) => session.performed_on === today && session.ended_at);
-  const completedSessions = projectSessions.filter((session) => session.ended_at && validLocalDate(session.started_at) === today);
-  const nextEvent = events.find((event) => (!event.status || event.status === 'planned') && (!event.end_time || event.end_time.slice(0, 5) >= localTime()));
+  const today = useLocalDay(), tomorrow = addDays(today, 1), check = useMemoCheck();
+  useEffect(() => { loadCalendarRange(today, addDays(today, 2)); }, [loadCalendarRange, today]);
+  const on = day => calendarEvents.filter(event => event.event_date === day && event.status !== 'cancelled').sort(byTime);
+  const events = on(today), tomorrowEvents = on(tomorrow);
+  const dueMemos = memos.map(check.settled).filter(memo => memo.status === 'open' && memo.memo_date && memo.memo_date <= today)
+    .sort((a, b) => a.memo_date.localeCompare(b.memo_date) || String(a.memo_time || '99').localeCompare(String(b.memo_time || '99')));
+  const liveWorkout = activeWorkoutSession && !activeWorkoutSession.ended_at ? activeWorkoutSession : workoutSessions.find(session => !session.ended_at);
+  const activeProjectSession = projectSessions.find(session => !session.ended_at), project = projects.find(item => item.id === activeProjectSession?.project_id);
+  const health = healthLogs.find(log => log.logged_on === today), sleep = Number(health?.sleep_hours) || 0;
+  const habits = chosenHabits(personal.habits).map(habit => ({ name: habit.own ? habit.label : t(habit.label), count: getHabitEntry(health?.hygiene, habit.id).count })).filter(habit => habit.count);
+  const doneWorkouts = workoutSessions.filter(session => session.performed_on === today && session.ended_at);
+  const workedToday = projectMinutes(projectSessions, projects, today, tomorrow);
+  const nextEvent = events.find(event => (!event.status || event.status === 'planned') && (!event.end_time || shortTime(event.end_time) >= localTime()));
+  const suggestion = workoutSessionsStatus === 'ready' && !liveWorkout ? nextWorkout(workoutTemplates, workoutSessions, today) : null;
+  const week = mondayOf(today), weekWorkouts = workoutSessions.filter(session => session.ended_at && session.performed_on >= week && session.performed_on <= today).length;
+  const weekMinutes = projectMinutes(projectSessions, projects, week, tomorrow).reduce((sum, item) => sum + item.minutes, 0);
+  const weekText = [weekWorkouts ? plural(weekWorkouts, '{count} workout', '{count} workouts') : '', weekMinutes ? t('{duration} on projects', { duration: formatDuration(weekMinutes) }) : ''].filter(Boolean).join(', ');
   const quiet = !liveWorkout && !activeProjectSession && !events.length && !dueMemos.length;
   const unavailable = calendarEventsStatus === 'error' || memosStatus === 'error';
   const loading = ['idle', 'loading'].includes(calendarEventsStatus) || ['idle', 'loading'].includes(memosStatus);
+  const recorded = [
+    sleep > 0 ? { key: 'sleep', title: t('{duration} of sleep', { duration: formatDuration(sleep * 60) }), tab: 'health' } : null,
+    habits.length ? { key: 'habits', title: habits.map(habit => habit.count > 1 ? `${habit.name} ×${habit.count}` : habit.name).join(', '), tab: 'health' } : null,
+    doneWorkouts.length ? { key: 'workouts', title: doneWorkouts.map(session => session.name).join(', '), tab: 'workout' } : null,
+    ...workedToday.map(item => ({ key: item.id, title: `${item.name || t('Project session')}, ${formatDuration(item.minutes)}`, tab: 'projects' })),
+  ].filter(Boolean);
+  const eventRow = event => <RecordRow key={event.id} title={event.title} done={event.status === 'done' || event.status === 'skipped'} onOpen={() => openSheet('event', { id: event.id, row: event })}
+    detail={[event.status && event.status !== 'planned' ? statusLabel(event.status) : '', event.location].filter(Boolean).join(', ')}
+    lead={<span className="record-time">{event.start_time ? shortTime(event.start_time) : t('All day')}</span>} />;
 
-  const resumeWorkout = () => { setActiveWorkoutId(liveWorkout.id); setActiveTab('workout'); };
-  return <div className="command-surface">
+  return <div className="command-surface record-page">
     <header className="command-intro">
-      <p className="text-sm text-zinc-400">{formatDay(today)}</p>
-      <h2 className="mt-2 text-2xl font-semibold text-zinc-100">{activeProjectSession ? t("One block at a time.") : nextEvent ? t("Your day, in view.") : dueMemos.length ? t("A few open loops.") : t("Room to focus.")}</h2>
-      <button className="mt-4 flex min-h-11 items-center gap-2 text-sm text-zinc-300 hover:text-white" onClick={() => setActiveTab('assistant')}><MessageSquare size={17} />{t("Talk to Companion")}<ArrowUpRight size={15} /></button>
+      <p>{formatFullDay(today)}</p>
+      <h2>{activeProjectSession ? t('One block at a time.') : nextEvent ? t('Your day, in view.') : dueMemos.length ? t('A few open loops.') : t('Room to focus.')}</h2>
+      <button type="button" className="text-button" onClick={() => setActiveTab('assistant')}><MessageSquare size={17} />{t('Talk to Companion')}</button>
     </header>
 
-    {liveWorkout || activeProjectSession ? <section aria-label={t("Active work")} className="command-active">
-      {liveWorkout ? <button className="command-active-row" onClick={resumeWorkout}>
-        <Dumbbell size={24} className="shrink-0 text-zinc-200" /><span className="min-w-0 flex-1 text-left"><span className="block text-xs text-zinc-400">{t("Active Training")}</span><span className="mt-1 block break-words text-lg font-semibold">{liveWorkout.name || t("Workout")}</span></span><ArrowUpRight size={20} />
-      </button> : null}
-      {activeProjectSession ? <button className="command-active-row" onClick={() => setActiveTab('projects')}>
-        <Target size={22} className="shrink-0 text-zinc-400" /><span className="min-w-0 flex-1 text-left"><span className="block text-xs text-zinc-400">{t("Project session in progress")}</span><span className="mt-1 block break-words text-base font-semibold">{project?.name || t("Project session")}</span>{activeProjectSession.target_output ? <span className="mt-1 block break-words text-sm text-zinc-400">{activeProjectSession.target_output}</span> : null}</span><ArrowUpRight size={18} />
-      </button> : null}
+    {liveWorkout || activeProjectSession ? <section aria-label={t('Active work')} className="record-list command-now">
+      {liveWorkout ? <button type="button" onClick={() => { setActiveWorkoutId(liveWorkout.id); setActiveTab('workout'); }}><Dumbbell size={22} /><span className="record-main"><span className="record-detail">{t('Active Training')}</span><strong>{liveWorkout.name || t('Workout')}</strong></span><ChevronRight size={18} /></button> : null}
+      {activeProjectSession ? <button type="button" onClick={() => setActiveTab('projects')}><Target size={22} /><span className="record-main"><span className="record-detail">{t('Project session in progress')}</span><strong>{project?.name || t('Project session')}</strong>{activeProjectSession.target_output ? <span className="record-detail">{activeProjectSession.target_output}</span> : null}</span><ChevronRight size={18} /></button> : null}
     </section> : null}
 
-    {unavailable ? <p role="alert" className="border-t border-white/10 py-4 text-sm text-amber-200">{t("Some commitments could not be refreshed. Open Calendar or Memos to retry.")}</p> : null}
-    {quiet ? <p className="command-quiet text-zinc-500">{loading ? t("Checking today’s commitments…") : unavailable ? t("Today’s commitments are not fully available.") : t("No dated commitments need your attention here.")}</p> : null}
+    {unavailable ? <p role="alert" className="record-failed">{t('Some commitments could not be refreshed. Open Calendar or Memos to retry.')}</p> : null}
+    {quiet ? <p className="record-quiet command-quiet">{loading ? t('Checking today’s commitments…') : unavailable ? t('Today’s commitments are not fully available.') : t('No dated commitments need your attention here.')}</p> : null}
 
     <div className="command-columns">
-      {events.length ? <section aria-label={t("Today's agenda")} className="command-section">
-        <SectionLink title={t("Today")} icon={CalendarDays} onClick={() => setActiveTab('calendar')} />
-        {events.slice(0, 5).map((event) => <button key={event.id} className="command-record" onClick={() => setActiveTab('calendar')}>
-          <time className="command-record-time">{timeLabel(event)}</time><span className="min-w-0 flex-1 text-left"><span className={`block break-words text-sm ${event.status === 'done' ? 'text-zinc-500' : 'text-zinc-200'}`}>{event.title}</span>{event.status && event.status !== 'planned' ? <span className="mt-1 block text-xs text-zinc-500">{event.status}</span> : null}</span><ArrowUpRight size={15} className="text-zinc-600" />
-        </button>)}
-        {events.length > 5 ? <button className="min-h-11 text-sm text-zinc-400" onClick={() => setActiveTab('calendar')}>{t("View all ")}{events.length}{t(" commitments")}</button> : null}
-      </section> : null}
-      {dueMemos.length ? <section aria-label={t("Open loops")} className="command-section">
-        <SectionLink title={t("Open loops")} icon={Bell} onClick={() => setActiveTab('memos')} />
-        {dueMemos.slice(0, 4).map((memo) => <button key={memo.id} className="command-record" onClick={() => setActiveTab('memos')}>
-          <span className={`command-record-time ${memo.memo_date < today ? 'text-amber-200' : ''}`}>{memo.memo_date < today ? t("Overdue") : memo.memo_time?.slice(0, 5) || t("Today")}</span><span className="min-w-0 flex-1 break-words text-left text-sm text-zinc-200">{memo.title}</span><ArrowUpRight size={15} className="text-zinc-600" />
-        </button>)}
-        {dueMemos.length > 4 ? <button className="min-h-11 text-sm text-zinc-400" onClick={() => setActiveTab('memos')}>{t("View all ")}{dueMemos.length}{t(" open loops")}</button> : null}
-      </section> : null}
+      {events.length ? <section aria-label={t("Today's agenda")} className="record-section grid gap-2"><SectionLink title={t('Today')} onClick={() => setActiveTab('calendar')} />
+        <div className="record-list">{events.slice(0, SHOWN).map(eventRow)}</div>
+        {events.length > SHOWN ? <button type="button" className="text-button" onClick={() => setActiveTab('calendar')}>{t('Show all {count}', { count: events.length })}</button> : null}</section> : null}
+      {dueMemos.length ? <section aria-label={t('Open loops')} className="record-section grid gap-2"><SectionLink title={t('To remember')} onClick={() => setActiveTab('memos')} />
+        <div className="record-list">{dueMemos.slice(0, SHOWN).map(memo => <RecordRow key={memo.id} title={memo.title} detail={memoWhen(memo, today)} tone={memo.memo_date < today ? 'late' : undefined} onOpen={() => openSheet('memo', { id: memo.id, row: memo })}
+          check={<CheckCircle checked={check.checked(memo)} label={t('Mark memo done')} onClick={() => check.toggle(memo)} />} />)}</div>
+        {dueMemos.length > SHOWN ? <button type="button" className="text-button" onClick={() => setActiveTab('memos')}>{t('Show all {count}', { count: dueMemos.length })}</button> : null}</section> : null}
     </div>
 
-    {hasSleep || habits.length || completedWorkouts.length || completedSessions.length ? <section aria-label={t("Recorded today")} className="command-section">
-      <h3 className="py-4 text-sm font-semibold text-zinc-400">{t("Recorded today")}</h3>
-      <div className="flex flex-wrap gap-x-8 gap-y-3 pb-5">
-        {hasSleep ? <button className="flex min-h-11 items-center gap-2 text-sm" onClick={() => setActiveTab('health')}><Moon size={17} className={Number(sleep) < 6 ? 'text-amber-200' : 'text-zinc-500'} /><span className={Number(sleep) < 6 ? 'text-amber-200' : 'text-zinc-300'}>{Number(sleep).toLocaleString(getLocale(), { maximumFractionDigits: 1 })}{t("h sleep")}</span></button> : null}
-        {habits.map((habit) => <button key={habit.id} className="min-h-11 text-sm text-zinc-400" onClick={() => setActiveTab('health')}>{t(habit.label)}{habit.entry.count > 1 ? t(" ×{v0}", { v0: habit.entry.count }) : ''}<span className="ml-2 text-xs text-zinc-600">{habit.entry.times.at(-1) || t("Logged")}</span></button>)}
-        {completedWorkouts.length ? <button className="flex min-h-11 items-center gap-2 text-sm text-zinc-400" onClick={() => setActiveTab('workout')}><Dumbbell size={17} />{completedWorkouts.length}{t(" training session")}{completedWorkouts.length > 1 ? t("s") : ''}{t(" completed")}</button> : null}
-        {completedSessions.length ? <button className="flex min-h-11 items-center gap-2 text-sm text-zinc-400" onClick={() => setActiveTab('projects')}><Target size={17} />{completedSessions.length}{t(" project block")}{completedSessions.length > 1 ? t("s") : ''}{t(" completed")}</button> : null}
-      </div>
-    </section> : null}
+    {suggestion ? <section aria-label={t('Next workout')} className="record-list command-now"><button type="button" onClick={() => setActiveTab('workout')}><Dumbbell size={22} />
+      <span className="record-main"><span className="record-detail">{t('Next workout')}</span><strong>{suggestion.template.name}</strong><span className="record-detail">{t('Last done {day}', { day: formatDay(suggestion.lastOn, { today, inline: true }) })}</span></span><ChevronRight size={18} /></button></section> : null}
 
-    {tomorrowEvents.length ? <section aria-label={t("Tomorrow")} className="command-section">
-      <SectionLink title={t("Coming tomorrow")} icon={CalendarDays} onClick={() => setActiveTab('calendar')} />
-      {tomorrowEvents.slice(0, 2).map((event) => <button key={event.id} className="command-record" onClick={() => setActiveTab('calendar')}><span className="command-record-time">{timeLabel(event)}</span><span className="min-w-0 flex-1 break-words text-left text-sm text-zinc-400">{event.title}</span><ArrowUpRight size={15} className="text-zinc-600" /></button>)}
-    </section> : null}
+    {recorded.length ? <section aria-label={t('Recorded today')} className="record-section grid gap-2"><div className="record-heading"><h3>{t('Recorded today')}</h3></div>
+      <div className="record-list">{recorded.map(({ key, title, tab }) => <RecordRow key={key} title={title} onOpen={() => setActiveTab(tab)} />)}</div></section> : null}
+
+    {tomorrowEvents.length ? <section aria-label={t('Tomorrow')} className="record-section grid gap-2"><SectionLink title={t('Tomorrow')} onClick={() => setActiveTab('calendar')} />
+      <div className="record-list">{tomorrowEvents.slice(0, 3).map(eventRow)}</div></section> : null}
+
+    {weekText ? <section aria-label={t('This week')} className="record-list command-now"><button type="button" onClick={() => setActiveTab('recap')}><span className="record-main"><span className="record-detail">{t('This week')}</span><strong>{weekText}</strong></span><ChevronRight size={18} /></button></section> : null}
   </div>;
 }
 
-function SectionLink({ title, icon: Icon, onClick }) {
-  return <button className="flex min-h-14 w-full items-center gap-2 py-4 text-left" onClick={onClick}><Icon size={16} className="text-zinc-500" /><h3 className="flex-1 text-base font-semibold text-zinc-200">{title}</h3><ArrowUpRight size={16} className="text-zinc-500" /></button>;
-}
-
-function timeLabel(event) {
-  return event.start_time ? event.start_time.slice(0, 5) : 'Anytime';
-}
-
-function validLocalDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : localDate(0, date);
-}
-
-function formatDay(value) {
-  return new Date(`${value}T12:00:00Z`).toLocaleDateString(getLocale(), { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' });
-}
+const SectionLink = ({ title, onClick }) => <button type="button" className="command-section-link" onClick={onClick}><h3>{title}</h3><ArrowUpRight size={17} /></button>;

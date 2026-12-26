@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { resolveExercise } from '../../src/utils/exerciseCatalog.js';
+import { exerciseCatalog, resolveExercise } from '../../src/utils/exerciseCatalog.js';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
@@ -73,4 +73,51 @@ test('long completion uses recorded exercises, omits unreliable volume and clear
   const dock = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox();
   expect(bottom.y + bottom.height).toBeLessThan(dock.y);
   await page.screenshot({ path: info.outputPath('completion-long-bottom.png') });
+});
+
+test('the ending shows new bests as lifted, the last time and places among all members', async ({ page }) => {
+  const [bench, raise] = ['barbell_flat_bench_press', 'dumbbell_lateral_raise'].map(slug => exerciseCatalog.find(item => item.slug === slug).id);
+  await page.addInitScript(({ bench, raise }) => {
+    if (sessionStorage.getItem('completion-seeded')) return;
+    sessionStorage.setItem('completion-seeded', '1');
+    const day = offset => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + offset * 86400000));
+    const workout = (id, offset, press, side) => ({ id, user_id: 'qa-user-a', name: 'Chest', performed_on: day(offset), started_at: new Date(Date.now() + offset * 86400000 - 1800000).toISOString(), ended_at: offset ? new Date(Date.now() + offset * 86400000).toISOString() : null,
+      workout_sets: [[bench, 'Barbell Flat Bench Press', press], [raise, 'Dumbbell Lateral Raise', side]].map(([exercise_id, exercise, weight], index) => ({ id: `${id}-${index}`, workout_id: id, user_id: 'qa-user-a', exercise_id, exercise, weight, set_number: 1, reps: 8, is_warmup: false, performed_at: new Date(Date.now() + offset * 86400000 - 60000 + index).toISOString() })) });
+    const share = (id, author, offset, weight) => ({ id, author_id: author, workout_id: `w-${id}`, name: 'Push', performed_on: day(offset), set_count: 1, sets: [{ exercise: 'Barbell Flat Bench Press', exercise_id: bench, set_number: 1, is_warmup: false, weight, reps: 8 }] });
+    localStorage.setItem('qa-workouts', JSON.stringify([workout('now', 0, 66, 12), workout('before', -8, 62.5, 14)]));
+    localStorage.setItem('qa-community-members', JSON.stringify([{ user_id: 'ada', username: 'ada' }, { user_id: 'bob', username: 'bob' }]));
+    localStorage.setItem('qa-community-shares', JSON.stringify([share('1', 'ada', -3, 64), share('2', 'bob', -3, 80), share('3', 'qa-user-a', -8, 62.5)]));
+    Navigator.prototype.canShare = undefined;
+  }, { bench, raise });
+  await page.addInitScript(() => { Navigator.prototype.canShare = undefined; });
+  await page.goto('/workout');
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
+  const changed = page.getByRole('region', { name: 'What changed' });
+  await expect(changed).toContainText('New best');
+  await expect(changed).toContainText('66 kg × 8');
+  await expect(changed).toContainText('before 62.5 kg × 8');
+  await expect(changed).toContainText('Better than last time in 1 of 2 exercises.');
+  await expect(changed).toContainText('2nd of 3');
+  await expect(changed).toContainText('before 3rd');
+  await expect(changed).not.toContainText(/1RM|estimated/i);
+  await expect(page.getByRole('region', { name: 'Dumbbell Lateral Raise' })).toContainText('14 kg × 8');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Share as image' }).click();
+  expect((await download).suggestedFilename()).toMatch(/lifeos\.png$/);
+});
+
+test('the screen stays on only while a workout is live', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.awake = 0;
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { const lock = { released: false, release: async () => { lock.released = true; window.awake -= 1; } }; window.awake += 1; return lock; } } });
+  });
+  await seed(page);
+  await page.goto('/workout');
+  await expect(page.getByRole('button', { name: 'End Workout', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.awake)).toBe(1);
+  await page.getByRole('button', { name: 'End Workout', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish workout', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Completed workout', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.awake)).toBe(0);
 });
